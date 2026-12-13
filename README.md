@@ -4,7 +4,7 @@ The kimchi premium on gno.land: how much more Bitcoin, Ether, XRP and Solana cos
 
 | | |
 |---|---|
-| Board (testnet) | [TESTNET_BOARD_URL] |
+| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2 |
 | Board (mainnet) | [MAINNET_BOARD_URL] |
 | Demo video | [VIDEO_URL] |
 | Reference consumer | Kimchi Call, a points-only game judged on ended rounds |

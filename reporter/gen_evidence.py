@@ -8,14 +8,15 @@ with two or three reports, first and last report time, and the newest
 transactions with their explorer links.
 """
 import collections
+import urllib.parse
 import json
 import os
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPLORER = {
-    "testnet": "https://gnoscan.io/transactions/details?chainId=onyx-1&txhash=",
-    "mainnet": "https://gnoscan.io/transactions/details?chainId=gnoland-1&txhash=",
+    "testnet": "https://gnoscan.io/transactions/details?txhash=%s&chainId=onyx-1",
+    "mainnet": "https://gnoscan.io/transactions/details?txhash=%s",
 }
 
 
@@ -48,7 +49,8 @@ def main():
     if ok and net in EXPLORER:
         lines += ["", "Newest accepted reports:", "", "| Round | Key | Block | Transaction |", "|--:|---|--:|---|"]
         for r in ok[-6:]:
-            lines.append("| %s | %s | %s | [%s](%s%s) |" % (r.get("round"), r["key"], r.get("height"), r["tx"][:12] + "...", EXPLORER[net], r["tx"]))
+            link = EXPLORER[net] % urllib.parse.quote(r["tx"], safe="")
+            lines.append("| %s | %s | %s | [%s](%s) |" % (r.get("round"), r["key"], r.get("height"), r["tx"][:12] + "...", link))
     lines.append("<!-- evidence:end -->")
     readme = os.path.join(REPO, "README.md")
     text = open(readme, encoding="utf-8").read()
