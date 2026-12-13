@@ -32,6 +32,10 @@ const (
 	// FlagPPM marks a reported value that is this far from the round
 	// median (20_000 ppm = 2%). Flags are shown, the value still counts.
 	FlagPPM int64 = 20_000
+	// RawRounds is how many of the newest rounds keep every raw report for
+	// the round page. Older rounds keep medians and premiums only, which
+	// cuts the storage deposit a round locks.
+	RawRounds = 12
 	// KeepRounds bounds the history so storage does not grow forever: the
 	// newest 144 rounds that received a report (24 hours when every
 	// 10-minute round gets one).
@@ -44,7 +48,11 @@ const (
 	VenueBithumb = "bithumb"
 )
 
-var assets = []string{"BTC", "ETH", "XRP", "SOL"}
+// nAssets fixes the coin list so per-coin values live in fixed-size arrays,
+// stored inline with their round instead of as separate objects.
+const nAssets = 4
+
+var assets = [nAssets]string{"BTC", "ETH", "XRP", "SOL"}
 
 // Obs is one asset's prices: won prices on two venues (KRWScale) and the
 // price abroad in dollars (USDScale).
@@ -57,24 +65,28 @@ type Obs struct {
 // Report is one reporter's submission for one round.
 type Report struct {
 	Reporter   address
-	ObservedAt int64 // unix seconds, stamped by the reporter
-	IncludedAt int64 // unix seconds, block time
-	FX         int64 // USD/KRW reference rate (FXScale)
-	USDT       int64 // USDT price on Upbit in won (KRWScale)
-	Assets     []Obs // aligned with assets
+	ObservedAt int64        // unix seconds, stamped by the reporter
+	IncludedAt int64        // unix seconds, block time
+	FX         int64        // USD/KRW reference rate (FXScale)
+	USDT       int64        // USDT price on Upbit in won (KRWScale)
+	Assets     [nAssets]Obs // aligned with assets
+	Payload    string       // the payload as sent, which is what storage keeps
 }
 
-// Round holds the reports of one round and the medians computed from them.
+// Round is the decoded view of one round (storage is in store.gno): its
+// medians and premiums, and its raw reports while the round is among the
+// newest RawRounds. History, the chart and the read functions use the medians.
 type Round struct {
 	ID         int64
-	Reports    []Report
+	Reports    []Report // nil once the round is older than RawRounds
+	NReports   int
 	FX         int64
 	USDT       int64
-	Med        []Obs   // median prices, aligned with assets
-	UpbitPPM   []int64 // kimchi premium on Upbit, aligned with assets
-	BithumbPPM []int64 // kimchi premium on Bithumb, aligned with assets
-	USDTPPM    int64   // USDT on Upbit against the reference rate
-	Updated    int64   // block time of the last report
+	Med        [nAssets]Obs   // median prices
+	UpbitPPM   [nAssets]int64 // kimchi premium on Upbit
+	BithumbPPM [nAssets]int64 // kimchi premium on Bithumb
+	USDTPPM    int64          // USDT on Upbit against the reference rate
+	Updated    int64          // block time of the last report
 	Confirmed  bool
 }
 
@@ -91,7 +103,9 @@ type Reporter struct {
 var (
 	quorum          = 2
 	reporters       avl.Tree // address string -> *Reporter
-	rounds          avl.Tree // roundKey(id) -> *Round
+	rounds          avl.Tree // roundKey(id) -> summary line (store.gno)
+	raw             avl.Tree // roundKey(id) -> raw report lines, newest RawRounds only
+	current         *Round   // the round in progress, stored as a struct
 	order           []int64  // round ids, oldest first
 	latestConfirmed int64
 )
@@ -192,6 +206,7 @@ func Submit(cur realm, payload string) int64 {
 	}
 	r.Reporter = caller
 	r.IncludedAt = now
+	r.Payload = payload
 
 	id := now / RoundSeconds
 	rd := getOrCreateRound(id)
@@ -201,6 +216,7 @@ func Submit(cur realm, payload string) int64 {
 		}
 	}
 	rd.Reports = append(rd.Reports, r)
+	rd.NReports = len(rd.Reports)
 	recompute(rd)
 	rd.Updated = now
 	if rd.Confirmed && id > latestConfirmed {
@@ -212,7 +228,7 @@ func Submit(cur realm, payload string) int64 {
 	chain.Emit("KimchiReport",
 		"round", strconv.FormatInt(id, 10),
 		"reporter", caller.String(),
-		"reports", strconv.Itoa(len(rd.Reports)),
+		"reports", strconv.Itoa(rd.NReports),
 		"confirmed", strconv.FormatBool(rd.Confirmed),
 		"btc_upbit_ppm", strconv.FormatInt(rd.UpbitPPM[0], 10),
 	)
@@ -220,14 +236,22 @@ func Submit(cur realm, payload string) int64 {
 }
 
 func getOrCreateRound(id int64) *Round {
-	if v := rounds.Get(roundKey(id)); v != nil {
-		return v.(*Round)
+	if current != nil && current.ID == id {
+		return current
 	}
-	rd := &Round{ID: id}
-	rounds.Set(roundKey(id), rd)
+	if current != nil {
+		fold(current)
+	}
+	current = &Round{ID: id}
+	rd := current
 	order = append(order, id)
+	// the round that just left the raw window keeps its summary only
+	if k := len(order) - 1 - RawRounds; k >= 0 {
+		raw.Remove(roundKey(order[k]))
+	}
 	for len(order) > KeepRounds {
 		rounds.Remove(roundKey(order[0]))
+		raw.Remove(roundKey(order[0]))
 		order = order[1:]
 	}
 	return rd
@@ -247,9 +271,6 @@ func recompute(rd *Round) {
 	}
 	rd.FX = pick(func(r Report) int64 { return r.FX })
 	rd.USDT = pick(func(r Report) int64 { return r.USDT })
-	rd.Med = make([]Obs, len(assets))
-	rd.UpbitPPM = make([]int64, len(assets))
-	rd.BithumbPPM = make([]int64, len(assets))
 	for i := range assets {
 		o := Obs{
 			Upbit:   pick(func(r Report) int64 { return r.Assets[i].Upbit }),
@@ -283,8 +304,7 @@ func parsePayload(p string) (Report, string) {
 	if len(p) > 1024 {
 		return r, "too long"
 	}
-	r.Assets = make([]Obs, len(assets))
-	seen := make([]bool, len(assets))
+	var seen [nAssets]bool
 	var haveT, haveFX, haveUSDT bool
 	for _, part := range strings.Split(p, ";") {
 		kv := strings.SplitN(part, "=", 2)

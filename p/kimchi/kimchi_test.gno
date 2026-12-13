@@ -35,10 +35,11 @@ func TestImpliedKRW(t *testing.T) {
 	if err != nil || got != 35_308 {
 		t.Fatalf("got %d, %v", got, err)
 	}
-	// a BTC-sized price times a rate overflows int64 as a plain product,
-	// MulDiv keeps it exact: 250,000 USD at 1,500 KRW
-	got, err = ImpliedKRW(250_000*USDScale, 1_500*FXScale)
-	if err != nil || got != 37_500_000_000 {
+	// a plain int64 product overflows above about 650,000 USD per coin at
+	// 1,400 KRW; MulDiv keeps it exact: 1,000,000 USD at 1,500 KRW
+	// (1e12 x 1.5e7 = 1.5e19 > 9.2e18) is 1,500,000,000 KRW
+	got, err = ImpliedKRW(1_000_000*USDScale, 1_500*FXScale)
+	if err != nil || got != 150_000_000_000 {
 		t.Fatalf("got %d, %v", got, err)
 	}
 	if _, err := ImpliedKRW(0, 1); err != ErrNonPositive {

@@ -1,6 +1,7 @@
 package kimchiboard
 
 import (
+	"encoding/base64"
 	"strconv"
 	"strings"
 	"testing"
@@ -176,4 +177,46 @@ func TestRenderPages(cur realm, t *testing.T) {
 	// rep3 sent the wild BTC price in the lifecycle test: one starred report
 	uassert.True(t, strings.Contains(reps, "| 1 of "), "starred count must show")
 	uassert.True(t, strings.Contains(Render("round/x"), "Not found"))
+}
+
+func TestRawWindowKeepsSummaries(cur realm, t *testing.T) {
+	setup(cur, t)
+	// each test starts from the same block time while realm state carries
+	// over, so start far past the rounds the other tests used
+	testing.SkipHeights(500 * RoundSeconds / 5)
+	var first int64
+	for k := 0; k < RawRounds+2; k++ {
+		now := time.Now().Unix()
+		id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		submitAs(cur, rep2, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		if k == 0 {
+			first = id
+		}
+		testing.SkipHeights(RoundSeconds / 5)
+	}
+	old := Render("round/" + strconv.FormatInt(first, 10))
+	uassert.True(t, strings.Contains(old, "Raw reports are kept for the newest"), "old round must drop its raw reports")
+	uassert.Equal(t, 2, ReportCount(first), "the count survives")
+	ppm, ok := PremiumAt("BTC", "upbit", first)
+	uassert.True(t, ok, "the summary stays readable")
+	uassert.Equal(t, int64(20_000), ppm)
+	latest := Render("round/" + strconv.FormatInt(LatestRound(), 10))
+	uassert.True(t, strings.Contains(latest, "| rep1 |") || strings.Contains(latest, " rep1 |"), "recent round keeps raw reports")
+	home := Render("")
+	uassert.True(t, strings.Contains(home, "data:image/svg+xml;base64,"), "home draws the chart once there are two confirmed rounds")
+}
+
+func TestChartStaysSmallOnWildValues(cur realm, t *testing.T) {
+	// a round with an absurd premium (a mis-scaled price) must still draw
+	// with a handful of gridlines, not thousands
+	series := []*Round{
+		{ID: 1, Updated: 600, UpbitPPM: [nAssets]int64{20_000, 20_000, 20_000, 20_000}, USDTPPM: 20_000},
+		{ID: 2, Updated: 1200, UpbitPPM: [nAssets]int64{9_000_000_000_000, -999_999, 20_000, 20_000}, USDTPPM: 20_000},
+	}
+	img := chartSVG(series)
+	enc := strings.TrimSuffix(strings.TrimPrefix(img, "![Upbit premium by round](data:image/svg+xml;base64,"), ")")
+	svg, err := base64.StdEncoding.DecodeString(enc)
+	uassert.NoError(t, err)
+	lines := strings.Count(string(svg), "<line ")
+	uassert.True(t, lines >= 3 && lines <= 12, "gridlines: "+strconv.Itoa(lines))
 }

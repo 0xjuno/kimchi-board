@@ -26,25 +26,25 @@ func chartSVG(series []*Round) string {
 	if len(series) < 2 {
 		return ""
 	}
+	// the chart clamps to -100%..+1000%: a wildly wrong round still draws,
+	// and the gridline loop below stays short
+	clamp := func(v int64) int64 { return min64(max64(v, -1_000_000), 10_000_000) }
 	lo, hi := int64(0), int64(0)
 	for _, s := range series {
 		for _, v := range s.UpbitPPM {
-			lo, hi = min64(lo, v), max64(hi, v)
+			lo, hi = min64(lo, clamp(v)), max64(hi, clamp(v))
 		}
-		lo, hi = min64(lo, s.USDTPPM), max64(hi, s.USDTPPM)
+		lo, hi = min64(lo, clamp(s.USDTPPM)), max64(hi, clamp(s.USDTPPM))
 	}
-	// pad the range to whole gridline steps; wider ranges get wider steps
-	// so there are never more than about ten gridlines
-	step := int64(2_500) // 0.25%
-	switch span := hi - lo; {
-	case span > 400_000:
-		step = 100_000
-	case span > 100_000:
-		step = 25_000
-	case span > 40_000:
-		step = 10_000
-	case span > 20_000:
-		step = 5_000
+	// gridline step: 0.25%, 0.5%, 1%, 2.5%, 5%, 10%, ... until at most
+	// eight steps cover the range
+	step := int64(2_500)
+	for k := 0; (hi-lo)/step > 8; k++ {
+		if k%3 == 2 {
+			step = step * 5 / 2
+		} else {
+			step *= 2
+		}
 	}
 	lo = floorTo(lo-1, step)
 	hi = floorTo(hi, step) + step
@@ -59,7 +59,7 @@ func chartSVG(series []*Round) string {
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + itoa(chartW) + `" height="` + itoa(chartH) + `" font-family="sans-serif" font-size="11">`)
 	b.WriteString(`<rect width="100%" height="100%" fill="#ffffff"/>`)
-	// gridlines every quarter percent, labels on the left
+	// gridlines, labels on the left
 	for g := lo; g <= hi; g += step {
 		stroke := "#e9ecef"
 		if g == 0 {
@@ -72,13 +72,13 @@ func chartSVG(series []*Round) string {
 	for i := range assets {
 		b.WriteString(`<polyline fill="none" stroke-width="2" stroke="` + lineColors[i] + `" points="`)
 		for k, s := range series {
-			b.WriteString(itoa(x(k)) + "," + itoa(y(s.UpbitPPM[i])) + " ")
+			b.WriteString(itoa(x(k)) + "," + itoa(y(clamp(s.UpbitPPM[i]))) + " ")
 		}
 		b.WriteString(`"/>`)
 	}
 	b.WriteString(`<polyline fill="none" stroke-width="2" stroke="#495057" stroke-dasharray="5 4" points="`)
 	for k, s := range series {
-		b.WriteString(itoa(x(k)) + "," + itoa(y(s.USDTPPM)) + " ")
+		b.WriteString(itoa(x(k)) + "," + itoa(y(clamp(s.USDTPPM))) + " ")
 	}
 	b.WriteString(`"/>`)
 	// legend

@@ -28,14 +28,18 @@ func payload(btcUpbit int64) string {
 }
 
 // confirmRound has two reporters report BTC on Upbit at btcUpbit won, which
-// confirms the current round, then moves to the next round.
-func confirmRound(cur realm, btcUpbit int64) {
+// confirms the current round, then moves block time into the next round.
+func confirmRound(cur realm, btcUpbit int64) int64 {
+	var id int64
 	for _, r := range []address{rep1, rep2} {
 		testing.SetRealm(testing.NewUserRealm(r))
-		board.Submit(cross(cur), payload(btcUpbit))
+		id = board.Submit(cross(cur), payload(btcUpbit))
 	}
 	testing.SkipHeights(board.RoundSeconds / 5)
+	return id
 }
+
+func skipRounds(n int64) { testing.SkipHeights(n * board.RoundSeconds / 5) }
 
 func TestCallLifecycle(cur realm, t *testing.T) {
 	// nothing confirmed yet: no call can be opened
@@ -46,24 +50,24 @@ func TestCallLifecycle(cur realm, t *testing.T) {
 	board.AddReporter(cross(cur), rep1, "rep1", "test")
 	board.AddReporter(cross(cur), rep2, "rep2", "test")
 
-	confirmRound(cur, 142_800_000) // +2.00%
-	base := board.LatestRound()
+	base := confirmRound(cur, 142_800_000) // +2.00%, block time is now in base+1
 
 	testing.SetRealm(testing.NewUserRealm(alice))
 	up := Open(cross(cur), "BTC", "upbit", true)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	down := Open(cross(cur), "BTC", "upbit", false)
+	target := base + 1 + Horizon
 
-	// too early: the target round is not confirmed
-	uassert.AbortsContains(t, cur, "is not confirmed yet", func() { Settle(cross(cur), up) })
+	// the target round has not ended
+	uassert.AbortsContains(t, cur, "has not ended yet", func() { Settle(cross(cur), up) })
 
-	// three more confirmed rounds, the premium rises to +3.00% on the last
-	confirmRound(cur, 142_800_000)
-	confirmRound(cur, 142_800_000)
-	confirmRound(cur, 144_200_000)
-	uassert.Equal(t, base+Horizon, board.LatestRound())
+	// rounds base+1 .. target, the premium rises to +3.00% in the target round
+	for r := base + 1; r < target; r++ {
+		confirmRound(cur, 142_800_000)
+	}
+	uassert.Equal(t, target, confirmRound(cur, 144_200_000))
 
-	// anyone can settle
+	// block time is past the target round now; anyone can settle
 	testing.SetRealm(testing.NewUserRealm(bob))
 	uassert.Equal(t, "won", Settle(cross(cur), up))
 	uassert.Equal(t, "lost", Settle(cross(cur), down))
@@ -74,33 +78,43 @@ func TestCallLifecycle(cur realm, t *testing.T) {
 	page := Render("")
 	uassert.True(t, strings.Contains(page, "+3.00%"), "result must show")
 	uassert.True(t, strings.Contains(page, "| won |"))
+	uassert.True(t, strings.Contains(page, "$help&func=Open&asset=BTC&venue=upbit&up=true"), "action link")
 }
 
 func TestStaleBoardAndVoid(cur realm, t *testing.T) {
 	// each test starts from the same block time while realm state carries
 	// over; jump 50 rounds past the last confirmed one so the board is stale
-	testing.SkipHeights(50 * board.RoundSeconds / 5)
+	skipRounds(50)
 	testing.SetRealm(testing.NewUserRealm(alice))
 	uassert.AbortsContains(t, cur, "no fresh confirmed round", func() { Open(cross(cur), "BTC", "upbit", true) })
 
-	// a fresh round lets a call open; if its target round is never
-	// confirmed the call is voided after VoidAfter rounds
+	// a fresh round lets a call open; a target round that ends without
+	// quorum voids the call
 	confirmRound(cur, 142_800_000)
 	testing.SetRealm(testing.NewUserRealm(alice))
 	id := Open(cross(cur), "ETH", "bithumb", false)
-	testing.SkipHeights((Horizon + VoidAfter + 1) * board.RoundSeconds / 5)
+	skipRounds(Horizon + 1)
 	uassert.Equal(t, "void", Settle(cross(cur), id))
 	uassert.Equal(t, "void", State(id))
 }
 
-func TestMaxOpen(cur realm, t *testing.T) {
-	// each test starts from the same block time while realm state carries
-	// over, so move past the rounds the earlier tests used
-	testing.SkipHeights(100 * board.RoundSeconds / 5)
+func TestMaxOpenAndAutoSettle(cur realm, t *testing.T) {
+	skipRounds(100)
 	confirmRound(cur, 142_800_000)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	for i := 0; i < MaxOpen; i++ {
+	first := Open(cross(cur), "XRP", "upbit", true)
+	for i := 1; i < MaxOpen; i++ {
 		Open(cross(cur), "XRP", "upbit", true)
 	}
-	uassert.AbortsContains(t, cur, "settle an open call first", func() { Open(cross(cur), "XRP", "upbit", true) })
+	uassert.AbortsContains(t, cur, "open calls; wait for one to end", func() { Open(cross(cur), "XRP", "upbit", true) })
+
+	// confirm rounds until the calls' target round has ended; the next Open
+	// settles them first, so a losing call cannot be left open to dodge it
+	for k := int64(0); k <= Horizon+1; k++ {
+		confirmRound(cur, 142_800_000)
+	}
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.NotAborts(t, cur, func() { Open(cross(cur), "XRP", "upbit", true) })
+	// XRP did not move in any round: the call is flat
+	uassert.Equal(t, "flat", State(first))
 }

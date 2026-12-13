@@ -9,9 +9,13 @@ import (
 // Read functions for other realms. They return plain values (never pointers
 // into this realm's state) and only ever expose confirmed rounds, so a
 // consumer cannot act on a round that a single reporter wrote alone.
+//
+// A confirmed round can still change until it ends: a later report in the
+// same round moves its medians. A consumer that needs a final value waits
+// until block time reaches RoundTime(round+1), as Kimchi Call does.
 
 // Assets returns the tracked symbols, comma separated.
-func Assets() string { return strings.Join(assets, ",") }
+func Assets() string { return strings.Join(assets[:], ",") }
 
 // Quorum returns how many reports confirm a round.
 func Quorum() int { return quorum }
@@ -23,12 +27,8 @@ func LatestRound() int64 { return latestConfirmed }
 func RoundTime(id int64) int64 { return id * RoundSeconds }
 
 func confirmedRound(id int64) (*Round, bool) {
-	v := rounds.Get(roundKey(id))
-	if v == nil {
-		return nil, false
-	}
-	rd := v.(*Round)
-	if !rd.Confirmed {
+	rd, found := loadRound(id)
+	if !found || !rd.Confirmed {
 		return nil, false
 	}
 	return rd, true
@@ -123,9 +123,9 @@ func USDTPremium(round int64) (ppm int64, ok bool) {
 
 // ReportCount returns how many reports a round has, confirmed or not.
 func ReportCount(round int64) int {
-	v := rounds.Get(roundKey(round))
-	if v == nil {
+	rd, found := loadRound(round)
+	if !found {
 		return 0
 	}
-	return len(v.(*Round).Reports)
+	return rd.NReports
 }
