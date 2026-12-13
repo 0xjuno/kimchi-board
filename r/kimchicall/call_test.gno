@@ -79,7 +79,8 @@ func TestCallLifecycle(cur realm, t *testing.T) {
 	// block time is past the target round now; anyone can settle
 	testing.SetRealm(testing.NewUserRealm(bob))
 	uassert.Equal(t, "won", Settle(cross(cur), up))
-	uassert.Equal(t, "lost", Settle(cross(cur), down))
+	// the same Settle swept bob's ended call too
+	uassert.Equal(t, "lost", State(down))
 	uassert.Equal(t, 1, Points(alice))
 	uassert.Equal(t, -1, Points(bob), "a loss costs a point")
 	uassert.AbortsContains(t, cur, "call already won", func() { Settle(cross(cur), up) })
@@ -95,7 +96,7 @@ func TestStaleBoardAndVoid(cur realm, t *testing.T) {
 	// over; jump 50 rounds past the last confirmed one so the board is stale
 	skipRounds(50)
 	testing.SetRealm(testing.NewUserRealm(alice))
-	uassert.AbortsContains(t, cur, "no fresh confirmed round", func() { Open(cross(cur), "BTC", "upbit", true) })
+	uassert.AbortsContains(t, cur, "has no confirmed premium", func() { Open(cross(cur), "BTC", "upbit", true) })
 
 	// a fresh round lets a call open; a target round that ends without
 	// quorum voids the call
@@ -125,4 +126,21 @@ func TestMaxOpenAndAutoSettle(cur realm, t *testing.T) {
 	uassert.NotAborts(t, cur, func() { Open(cross(cur), "XRP", "upbit", true) })
 	// XRP did not move in any round: the call is flat
 	uassert.Equal(t, "flat", State(first))
+}
+
+func TestSweepSettlesAnyonesEndedCalls(cur realm, t *testing.T) {
+	skipRounds(300)
+	confirmRound(cur, 142_800_000)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	parked := Open(cross(cur), "SOL", "upbit", true)
+	for k := int64(0); k <= Horizon; k++ {
+		confirmRound(cur, 142_800_000)
+	}
+	// alice never settles; bob's next Open settles her ended call
+	testing.SetRealm(testing.NewUserRealm(bob))
+	Open(cross(cur), "ETH", "upbit", true)
+	uassert.Equal(t, "flat", State(parked), "SOL did not move: flat, settled by someone else")
+	page := Render("player/" + alice.String())
+	uassert.True(t, strings.Contains(page, "flat at"), "player page shows the result")
+	uassert.True(t, strings.Contains(Render("player/g1nobody"), "Player not found"))
 }

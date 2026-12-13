@@ -20,8 +20,8 @@ Without a board like this, a realm that wants the number has to trust a single k
 | Path | Kind | What it does | Tests |
 |---|---|---|---|
 | `gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2` | pure package | integer math: 128-bit `MulDiv`, `Median`, `ImpliedKRW`, `PremiumPPM`, `KimchiPPM`, `DeviationPPM`, `Fresh`, `FormatFixed`, `FormatPPM`, `Sparkline` | 10 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2` | realm | reporter set, `Submit`, round medians and quorum, read functions, gnoweb pages and SVG chart | 9 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v2` | realm | Kimchi Call: imports the board and the package, opens calls only on a fresh board, judges a call only after its target round has ended, scores wins minus losses | 3 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2` | realm | reporter set, `Submit`, round medians and quorum, read functions, gnoweb pages and SVG chart | 13 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v2` | realm | Kimchi Call: imports the board and the package, opens calls only on a fresh board, takes its base from the round that just ended, judges a call only after its target round has ended, scores wins minus losses | 4 |
 
 gnoweb pages of the board: `""` overview with table and chart, `:asset/BTC` history of one coin, `:round/<id>` every raw report of a recent round next to the median, with values more than 2% from it starred, `:reporters` the keys, their sources and how often they were starred.
 
@@ -38,7 +38,7 @@ gnoweb pages of the board: `""` overview with table and chart, `:asset/BTC` hist
 2. It calls `Submit(payload)` once per round. The realm refuses the report unless the caller is an active registered reporter calling directly (`IsUserCall`), the observation stamp is within 120 seconds of block time, all four coins are present, the payload is at most 1,024 bytes, every value is a positive integer below 10^15, and the key has not already reported in this round.
 3. The round id is block time divided by 600 seconds. After each report the realm recomputes the median of every field (rate, USDT price, and each coin's Upbit, Bithumb and dollar price) across the round's reports, then the premiums from those medians. With three reports one wrong value cannot pull the median outside the other two; with two reports the median is their midpoint, so one wrong value moves it by half its error.
 4. The round is confirmed once it has 2 reports (the quorum, set by the admin; a new quorum applies to rounds that receive a report after the change, and a confirmed round stays confirmed). A confirmed round can still change until it ends, because a third report moves its medians. Values more than 2% from the round median are starred on the round page and counted on the reporters page; they still count.
-5. Storage stays small and bounded, because every stored byte on gno.land locks a deposit. Only the round in progress is kept as a struct. When the first report of the next round arrives, the finished round is folded into one line of integers (its medians and premiums) and its reports into their original payload lines. The newest 12 rounds keep those raw lines, and at most the newest 144 rounds that received a report are kept at all; the admin can keep fewer (`SetKeepRounds`, 12 to 144) to lock a smaller deposit.
+5. Storage stays small and bounded, because every stored byte on gno.land locks a deposit. Only the round in progress is kept as a struct. When the first report of the next round arrives, the finished round is folded into one line of integers (its medians and premiums) and its reports into their original payload lines. The round in progress and the 12 finished rounds before it keep their raw reports, and at most the newest 144 rounds that received a report are kept at all; the admin can keep fewer (`SetKeepRounds`, 12 to 144) to lock a smaller deposit.
 6. The price and premium read functions (`Premium`, `PremiumAt`, `CoinPremiumAt`, `Prices`, `USDTPremium`) and `LatestRound` only return confirmed rounds, and return plain values, never pointers into the board's state. A consumer that needs a final value waits until block time reaches `RoundTime(round+1)`.
 
 ## The math
@@ -77,29 +77,29 @@ func btcPremium() (int64, int64) {
 }
 ```
 
-Kimchi Call (`r/.../kimchicall/v2`) does exactly this. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the newest confirmed round, judged on the round 3 after the current one, which starts 20 to 30 minutes later; it refuses when the last report of the newest confirmed round is more than 10 minutes old, and refuses coins sent with the call. A player holds at most 3 open calls and at most one per coin (on either exchange, whose premiums move together), so higher and lower cannot be called together. `Settle(id)` can be called by anyone once the target round has ended, so the round can no longer change; it settles that player's ended calls oldest first. A win is +1 point and a loss -1. A target round that ended without quorum, or has left the board's history, voids the call. A player's own ended calls are also settled whenever they open a new one, so a player who keeps playing cannot leave an ended call unsettled. The page links Open, higher or lower, for each coin and exchange, and Settle for each ended call, to gnoweb's action form.
+Kimchi Call (`r/.../kimchicall/v2`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It also refuses coins sent with the call. A player holds at most 3 open calls and at most one per coin (on either exchange, whose premiums move together), so higher and lower cannot be called together. A win is +1 point and a loss -1. `Settle(id)` can be called by anyone once the target round has ended; it settles that player's ended calls oldest first. Every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first, so a losing call does not stay off the scoreboard for long. A target round that ended without quorum, or has left the board's history, voids the call. The page links Open, higher or lower, for each coin and exchange to gnoweb's action form, and Settle for each ended call among the open calls it lists; `:player/<address>` lists a player's newest 20 calls with their results.
 
 ## Trust model and limits
 
 - In this demo all three reporter keys are run by the author on one machine, together with the admin key. The sources are independent, the operators are not. The admin key can add and remove reporters, change the quorum and the history length, and cannot be rotated; adding outside operators is the next step.
 - The three USD/KRW sources publish daily reference rates, not live quotes, so the dollar premium moves with USDT on Upbit during the day and with the rate once a day.
 - Prices are last trades from public tickers, not order book depth. A thin book can trade away from the rest of the market.
-- If the reporter loop stops, the board keeps showing its newest confirmed round with its time, and Kimchi Call refuses new calls once that round is more than 10 minutes old.
+- If the reporter loop stops, the board keeps showing its newest confirmed round with its time, and Kimchi Call refuses new calls once the round that just ended has no confirmed premium.
 
 ## Run it
 
-Needs the gno toolchain (`gno`, `gnokey`, `gnodev`, v1.8.1) and Python 3 for the reporter, no API keys.
+Needs the gno toolchain (`gno`, `gnokey`, `gnodev`, v1.8.1) and Python 3 for the reporter, no API keys. `gno test` needs nothing else. To run the reporter against your own chain, create gnokey keys `kbrep1`, `kbrep2`, `kbrep3` and `kbplayer` with one password, put it in a file named by `KB_PW_FILE`, set `admin` in `r/kimchiboard/board.gno` to your own address, and register the three keys with `AddReporter`.
 
 ```sh
-gno test ./...                       # 22 tests
+gno test ./...                       # 27 tests
 gnodev local ./p/kimchi ./r/kimchiboard ./r/kimchicall
 python3 reporter/sources.py          # fetch every source once and print it
 python3 reporter/loop.py --net local --once
 ```
 
-`reporter/reporter.py` signs with `gnokey` and appends every transaction it sends (payload, result, transaction hash) to `evidence/reports-<net>.jsonl`. `reporter/gen_evidence.py <net>` writes the section below from that log.
+`reporter/reporter.py` signs with `gnokey` and appends every attempt that finishes (payload, result, and the hash of accepted transactions) to `evidence/reports-<net>.jsonl`. `reporter/gen_evidence.py <net>` writes the section below from that log.
 
-With a full history (144 rounds of 3 reports) in `gno test`, rendering the overview took about 460M gas, a coin page 530M, the reporters page 320M and a round page 40M, under the 3,000M gas a gno.land query may use.
+On a full history (144 rounds of 3 reports, built by `TestFullHistoryRenders`), the `TestGasProbe*` tests each render one page; `gno test -v` printed about 230M gas for the overview, 300M for a coin page, 350M for the reporters page and 40M for a round page, under the 3,000M gas a gno.land query may use.
 
 ## On-chain evidence
 
@@ -122,9 +122,11 @@ Filled from the testnet log once the board is live.
 | `TestRemovedReporterCannotReport` | removal and re-adding |
 | `TestRenderPages` | overview, coin, reporters and unknown pages render, starred count shows |
 | `TestQuorumRaiseKeepsConfirmedRounds` | raising the quorum does not unconfirm a round; history length above 144 refused |
-| `TestFullHistoryRenders` | 150 rounds: history capped at 144, every page renders, the oldest round keeps its summary |
+| `TestFullHistoryRenders` | 150 rounds of 3 reports: history capped at 144, every page renders, the oldest round keeps its summary |
+| `TestGasProbeHome`, `...Asset`, `...Reporters`, `...Round` | one page each on that full history, for the gas figures above |
 | `TestRawWindowKeepsSummaries` | after 12 rounds a round drops its raw reports but keeps its count and premiums, the newest round keeps them, the overview draws the chart |
 | `TestChartStaysSmallOnWildValues` | an absurd premium still draws with a few gridlines |
 | `TestCallLifecycle` | no call before a confirmed round, no second call on the same coin on either exchange, coins refused, settle refused until the target round ends, won +1 and lost -1, double settle refused, action links on the page |
-| `TestStaleBoardAndVoid` | no call on a stale board, void when the target round ends without quorum |
+| `TestStaleBoardAndVoid` | no call when the round that just ended is unconfirmed, void when the target round ends without quorum |
 | `TestMaxOpenAndAutoSettle` | at most 3 open calls; ended calls settle on the next `Open` |
+| `TestSweepSettlesAnyonesEndedCalls` | another player's `Open` settles an ended call its owner left open; player page shows the result |

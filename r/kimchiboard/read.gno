@@ -30,7 +30,7 @@ func LatestRound() int64 { return latestConfirmed }
 func RoundTime(id int64) int64 { return id * RoundSeconds }
 
 func confirmedRound(id int64) (*Round, bool) {
-	rd, found := loadRound(id)
+	rd, found := loadSummary(id)
 	if !found || !rd.Confirmed {
 		return nil, false
 	}

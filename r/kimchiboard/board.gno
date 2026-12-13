@@ -32,9 +32,9 @@ const (
 	// FlagPPM marks a reported value that is this far from the round
 	// median (20_000 ppm = 2%). Flags are shown, the value still counts.
 	FlagPPM int64 = 20_000
-	// RawRounds is how many of the newest rounds keep every raw report for
-	// the round page. Older rounds keep medians and premiums only, which
-	// cuts the storage deposit a round locks.
+	// RawRounds is how many of the newest finished rounds (besides the round
+	// in progress) keep every raw report for the round page. Older rounds keep
+	// medians and premiums only, which cuts the storage deposit a round locks.
 	RawRounds = 12
 	// MaxKeepRounds caps the history so storage does not grow forever: at
 	// most the newest 144 rounds that received a report (24 hours when every
@@ -257,8 +257,9 @@ func getOrCreateRound(id int64) *Round {
 	current = &Round{ID: id}
 	rd := current
 	order = append(order, id)
-	// the round that just left the raw window keeps its summary only
-	if k := len(order) - 1 - RawRounds; k >= 0 {
+	// the round in progress and the RawRounds finished rounds before it keep
+	// their raw reports; the one that just left that window keeps its summary
+	if k := len(order) - 2 - RawRounds; k >= 0 {
 		raw.Remove(roundKey(order[k]))
 	}
 	for len(order) > keepRounds {

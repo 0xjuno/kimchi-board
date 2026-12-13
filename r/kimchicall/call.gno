@@ -3,9 +3,9 @@
 // pays points only, no coins.
 //
 // It is also the reference consumer of the board. It reads confirmed rounds
-// through the board's read functions, refuses to open a call on a stale
-// board (kimchi.Fresh), and settles a call only after its target round has
-// ended, when no later report can change that round any more.
+// through the board's read functions, takes its base from the round that
+// just ended and settles a call only after its target round has ended, so
+// no later report can change either value.
 package kimchicall
 
 import (
@@ -29,6 +29,9 @@ const (
 	topN = 10
 	// listN bounds each list on the page so rendering cost stays flat.
 	listN = 20
+	// sweepN is how many ended calls, anyone's, oldest first, every Open
+	// and Settle also settles, so a losing call cannot stay unsettled.
+	sweepN = 5
 )
 
 // Call is one prediction.
@@ -55,6 +58,7 @@ type Player struct {
 	Losses  int
 	Calls   int
 	OpenIDs []int // oldest first
+	Recent  []int // the newest listN calls, for the player page
 	Streak  int
 	Best    int
 }
@@ -63,6 +67,7 @@ var (
 	calls   avl.Tree // padded id -> *Call
 	players avl.Tree // address -> *Player
 	top     []address
+	queue   []int // open call ids, oldest first
 	nextID  = 1
 	settled int
 )
@@ -93,9 +98,10 @@ func getCall(id int) *Call {
 }
 
 // Open places a call that asset's premium on venue ("upbit" or "bithumb")
-// will be higher (up) or lower in round current+Horizon than in the newest
-// confirmed round. Before it opens, any of the caller's calls whose target
-// round has ended are settled. It returns the call id.
+// will be higher (up) or lower in round current+Horizon than in the round
+// that just ended, which must be confirmed and can no longer change. Before
+// it opens, the caller's ended calls and up to sweepN of anyone's ended
+// calls are settled. It returns the call id.
 func Open(cur realm, asset, venue string, up bool) int {
 	if !cur.IsCurrent() {
 		panic("spoofed realm")
@@ -104,14 +110,13 @@ func Open(cur realm, asset, venue string, up bool) int {
 		panic("Kimchi Call takes no coins; send none")
 	}
 	who := cur.Previous().Address()
-	ppm, round, updated, ok := board.Premium(asset, venue)
-	if !ok {
-		panic("no confirmed premium for " + asset + " on " + venue)
-	}
 	now := time.Now().Unix()
-	if !kimchi.Fresh(updated, now, board.RoundSeconds) {
-		panic("the board has no fresh confirmed round, try later")
+	round := now/board.RoundSeconds - 1
+	ppm, ok := board.PremiumAt(asset, venue, round)
+	if !ok {
+		panic("the round that just ended (" + strconv.FormatInt(round, 10) + ") has no confirmed premium for " + asset + " on " + venue + "; try in the next round")
 	}
+	sweep(now)
 	p := playerOf(who)
 	settleMatured(p, now)
 	if len(p.OpenIDs) >= MaxOpen {
@@ -131,7 +136,12 @@ func Open(cur realm, asset, venue string, up bool) int {
 	}
 	calls.Set(callKey(c.ID), c)
 	nextID++
+	queue = append(queue, c.ID)
 	p.OpenIDs = append(p.OpenIDs, c.ID)
+	p.Recent = append(p.Recent, c.ID)
+	if len(p.Recent) > listN {
+		p.Recent = p.Recent[len(p.Recent)-listN:]
+	}
 	p.Calls++
 	return c.ID
 }
@@ -157,7 +167,24 @@ func Settle(cur realm, id int) string {
 		panic("target round " + strconv.FormatInt(c.TargetRound, 10) + " has not ended yet")
 	}
 	settleMatured(playerOf(c.Player), now)
+	sweep(now)
 	return c.State
+}
+
+// sweep settles up to sweepN ended calls from the front of the queue.
+func sweep(now int64) {
+	for n := 0; n < sweepN && len(queue) > 0; {
+		c := getCall(queue[0])
+		if c == nil || c.State != "open" {
+			queue = queue[1:]
+			continue
+		}
+		if now < board.RoundTime(c.TargetRound+1) {
+			return // targets only grow along the queue
+		}
+		resolve(c, playerOf(c.Player))
+		n++
+	}
 }
 
 func settleMatured(p *Player, now int64) {
@@ -201,6 +228,13 @@ func resolve(c *Call, p *Player) {
 		}
 	}
 	p.OpenIDs = keep
+	var rest []int
+	for _, id := range queue {
+		if id != c.ID {
+			rest = append(rest, id)
+		}
+	}
+	queue = rest
 	if c.State == "won" || c.State == "lost" {
 		bumpTop(p)
 	}
@@ -258,12 +292,15 @@ func dir(up bool) string {
 }
 
 // Render shows the latest calls, the scoreboard and links that open a call
-// in gnoweb's action form.
+// in gnoweb's action form. "player/<address>" shows one player's calls.
 func Render(path string) string {
+	if strings.HasPrefix(path, "player/") {
+		return renderPlayer(strings.TrimPrefix(path, "player/"))
+	}
 	var b strings.Builder
 	b.WriteString("# Kimchi Call\n\n")
-	b.WriteString(ufmt.Sprintf("Will the kimchi premium be higher or lower than in the newest confirmed round of [Kimchi Board](%s)? A call is judged on the round %d after the current one (rounds are %d minutes), once that round has ended. Points only, no coins.\n\n",
-		boardLink, Horizon, board.RoundSeconds/60))
+	b.WriteString(ufmt.Sprintf("Will the kimchi premium be higher or lower than in the round that just ended on [Kimchi Board](%s)? A call is judged on the round %d after the current one (rounds are %d minutes), once that round has ended. Every Open and Settle also settles up to %d ended calls, oldest first. Points only, no coins.\n\n",
+		boardLink, Horizon, board.RoundSeconds/60, sweepN))
 	if ppm, round, updated, ok := board.Premium("BTC", "upbit"); ok {
 		t := time.Unix(updated, 0).UTC().Add(9 * time.Hour).Format("15:04")
 		b.WriteString(ufmt.Sprintf("BTC on Upbit as of round %d (%s KST): **%s**.\n\n", round, t, kimchi.FormatPPM(ppm)))
@@ -320,7 +357,7 @@ func Render(path string) string {
 				continue
 			}
 			p := v.(*Player)
-			b.WriteString(ufmt.Sprintf("| %s | %d | %d | %d | %d |\n", short(p.Addr), p.Points, p.Wins, p.Losses, p.Best))
+			b.WriteString(ufmt.Sprintf("| [%s](%s:player/%s) | %d | %d | %d | %d |\n", short(p.Addr), callLink, p.Addr.String(), p.Points, p.Wins, p.Losses, p.Best))
 		}
 		b.WriteString("\n")
 	}
@@ -348,4 +385,33 @@ func short(a address) string {
 		return s[:8] + ".." + s[len(s)-4:]
 	}
 	return s
+}
+
+func renderPlayer(addr string) string {
+	v := players.Get(addr)
+	if v == nil {
+		return "# Player not found\n\n[Back to Kimchi Call](" + callLink + ")\n"
+	}
+	p := v.(*Player)
+	now := time.Now().Unix()
+	var b strings.Builder
+	b.WriteString(ufmt.Sprintf("# %s\n\nPoints %d (won %d, lost %d), best streak %d, %d calls.\n\n", short(p.Addr), p.Points, p.Wins, p.Losses, p.Best, p.Calls))
+	b.WriteString("| Id | Call | From (round) | Judged on round | Result |\n|--:|---|---|--:|---|\n")
+	for k := len(p.Recent) - 1; k >= 0; k-- {
+		c := getCall(p.Recent[k])
+		if c == nil {
+			continue
+		}
+		res := c.State
+		switch {
+		case c.State == "open" && now >= board.RoundTime(c.TargetRound+1):
+			res = ufmt.Sprintf("ended, [settle](%s$help&func=Settle&id=%d)", callLink, c.ID)
+		case c.State == "won" || c.State == "lost" || c.State == "flat":
+			res = c.State + " at " + kimchi.FormatPPM(c.ResultPPM)
+		}
+		b.WriteString(ufmt.Sprintf("| %d | %s %s on %s | %s (%d) | %d | %s |\n",
+			c.ID, c.Asset, dir(c.Up), c.Venue, kimchi.FormatPPM(c.BasePPM), c.BaseRound, c.TargetRound, res))
+	}
+	b.WriteString("\n[Back to Kimchi Call](" + callLink + ")\n")
+	return b.String()
 }

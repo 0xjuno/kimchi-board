@@ -102,6 +102,19 @@ func loadRound(id int64) (*Round, bool) {
 	return rd, true
 }
 
+// loadSummary is loadRound without the raw reports, for pages that only
+// need medians and premiums.
+func loadSummary(id int64) (*Round, bool) {
+	if current != nil && current.ID == id {
+		return current, true
+	}
+	v := rounds.Get(roundKey(id))
+	if v == nil {
+		return nil, false
+	}
+	return decodeSummary(id, v.(string)), true
+}
+
 // fold writes a finished round into the compact trees.
 func fold(rd *Round) {
 	rounds.Set(roundKey(rd.ID), encodeSummary(rd))

@@ -253,6 +253,7 @@ func TestFullHistoryRenders(cur realm, t *testing.T) {
 		now := time.Now().Unix()
 		submitAs(cur, rep1, payload(now, 1400, 142_800_000+int64(k)*10_000, 142_660_000, 100_000))
 		submitAs(cur, rep2, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		submitAs(cur, rep3, payload(now, 1401, 142_810_000, 142_670_000, 100_010))
 		testing.SkipHeights(RoundSeconds / 5)
 	}
 	uassert.Equal(t, MaxKeepRounds, len(order), "history is capped")
@@ -260,4 +261,14 @@ func TestFullHistoryRenders(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(Render("asset/BTC"), "BTC kimchi premium"))
 	uassert.True(t, strings.Contains(Render("reporters"), "rep1"))
 	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(order[0], 10)), "keeps its medians and premiums"))
+}
+
+// The GasProbe tests each render one page on the full history left by
+// TestFullHistoryRenders (144 rounds of 3 reports), so the GAS line that
+// `gno test -v` prints for each is that page's render cost.
+func TestGasProbeHome(cur realm, t *testing.T)      { Render("") }
+func TestGasProbeAsset(cur realm, t *testing.T)     { Render("asset/BTC") }
+func TestGasProbeReporters(cur realm, t *testing.T) { Render("reporters") }
+func TestGasProbeRound(cur realm, t *testing.T) {
+	Render("round/" + strconv.FormatInt(order[len(order)-2], 10))
 }

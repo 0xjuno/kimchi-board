@@ -58,7 +58,7 @@ func activeCount() int {
 func confirmedSeries(max int) []*Round {
 	var out []*Round
 	for i := len(order) - 1; i >= 0 && len(out) < max; i-- {
-		if rd, ok := loadRound(order[i]); ok && rd.Confirmed {
+		if rd, ok := loadSummary(order[i]); ok && rd.Confirmed {
 			out = append(out, rd)
 		}
 	}
