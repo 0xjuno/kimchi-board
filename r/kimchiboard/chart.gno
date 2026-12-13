@@ -29,7 +29,9 @@ func chartSVG(series []*Round) string {
 	// the chart clamps to -100%..+1000%: a wildly wrong round still draws,
 	// and the gridline loop below stays short
 	clamp := func(v int64) int64 { return min64(max64(v, -1_000_000), 10_000_000) }
-	lo, hi := int64(0), int64(0)
+	// the axis fits the data (it does not start at zero), so small moves
+	// around a 2% premium stay visible
+	lo, hi := clamp(series[0].USDTPPM), clamp(series[0].USDTPPM)
 	for _, s := range series {
 		for _, v := range s.UpbitPPM {
 			lo, hi = min64(lo, clamp(v)), max64(hi, clamp(v))
