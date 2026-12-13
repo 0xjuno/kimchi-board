@@ -228,3 +228,36 @@ func TestChartStaysSmallOnWildValues(cur realm, t *testing.T) {
 	lines := strings.Count(string(svg), "<line ")
 	uassert.True(t, lines >= 3 && lines <= 12, "gridlines: "+strconv.Itoa(lines))
 }
+
+func TestQuorumRaiseKeepsConfirmedRounds(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(900 * RoundSeconds / 5)
+	now := time.Now().Unix()
+	id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	submitAs(cur, rep2, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	testing.SetRealm(testing.NewUserRealm(admin))
+	SetQuorum(cross(cur), 3)
+	submitAs(cur, rep3, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	uassert.Equal(t, id, LatestRound())
+	_, ok := PremiumAt("BTC", "upbit", id)
+	uassert.True(t, ok, "a confirmed round stays confirmed after the quorum is raised")
+	testing.SetRealm(testing.NewUserRealm(admin))
+	SetQuorum(cross(cur), 2)
+	uassert.AbortsContains(t, cur, "keep rounds must be between", func() { SetKeepRounds(cross(cur), MaxKeepRounds+1) })
+}
+
+func TestFullHistoryRenders(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(1200 * RoundSeconds / 5)
+	for k := 0; k < MaxKeepRounds+6; k++ {
+		now := time.Now().Unix()
+		submitAs(cur, rep1, payload(now, 1400, 142_800_000+int64(k)*10_000, 142_660_000, 100_000))
+		submitAs(cur, rep2, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		testing.SkipHeights(RoundSeconds / 5)
+	}
+	uassert.Equal(t, MaxKeepRounds, len(order), "history is capped")
+	uassert.True(t, strings.Contains(Render(""), "data:image/svg+xml"))
+	uassert.True(t, strings.Contains(Render("asset/BTC"), "BTC kimchi premium"))
+	uassert.True(t, strings.Contains(Render("reporters"), "rep1"))
+	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(order[0], 10)), "keeps its medians and premiums"))
+}

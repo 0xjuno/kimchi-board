@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
+	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 )
 
 var lineColors = []string{"#e8590c", "#4c6ef5", "#0ca678", "#ae3ec9"} // aligned with assets

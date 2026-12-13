@@ -2,3 +2,4 @@
 __pycache__/
 .env
 reporter/state/
+evidence/reports-local.jsonl

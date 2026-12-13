@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REALM = "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v1"
+REALM = "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
 NETS = {
     "local": ("dev", "http://127.0.0.1:26657"),
     "testnet": ("onyx-1", "https://rpc.onyx.testnets.gno.land:443"),

@@ -3,7 +3,7 @@ package kimchiboard
 import (
 	"strings"
 
-	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
+	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 )
 
 // Read functions for other realms. They return plain values (never pointers
@@ -71,6 +71,11 @@ func CoinPremiumAt(asset, venue string, round int64) (ppm int64, ok bool) {
 	if !found {
 		return 0, false
 	}
+	return coinPremium(rd, i, venue)
+}
+
+// coinPremium is CoinPremiumAt on a round already loaded.
+func coinPremium(rd *Round, i int, venue string) (int64, bool) {
 	won := rd.Med[i].Upbit
 	if venue == VenueBithumb {
 		won = rd.Med[i].Bithumb

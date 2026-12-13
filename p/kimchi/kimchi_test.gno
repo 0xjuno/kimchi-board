@@ -146,6 +146,10 @@ func TestFresh(t *testing.T) {
 	if !Fresh(1100, 1000, 120) || Fresh(1200, 1000, 120) {
 		t.Errorf("future stamps are allowed only within maxAge")
 	}
+	// a stamp 2^63 seconds away must not wrap around and pass
+	if Fresh(1000-(1<<62)-(1<<62), 1000, 120) || Fresh(-9223372036854775807-1, 9223372036854775807, 120) {
+		t.Errorf("extreme stamps must be stale")
+	}
 	if Fresh(1000, 1000, -1) {
 		t.Errorf("negative maxAge must fail")
 	}

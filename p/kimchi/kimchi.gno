@@ -152,9 +152,13 @@ func Fresh(obsUnix, nowUnix, maxAgeSec int64) bool {
 	if maxAgeSec < 0 {
 		return false
 	}
-	d := nowUnix - obsUnix
-	if d < 0 {
-		d = -d
+	// unsigned distance: exact for any two int64s, so an extreme stamp
+	// cannot wrap around and pass
+	var d uint64
+	if nowUnix >= obsUnix {
+		d = uint64(nowUnix) - uint64(obsUnix)
+	} else {
+		d = uint64(obsUnix) - uint64(nowUnix)
 	}
-	return d <= maxAgeSec
+	return d <= uint64(maxAgeSec)
 }

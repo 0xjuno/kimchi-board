@@ -9,14 +9,15 @@
 package kimchicall
 
 import (
+	"chain/runtime/unsafe"
 	"strconv"
 	"strings"
 	"time"
 
-	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
+	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/ufmt/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v1"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
 )
 
 const (
@@ -45,12 +46,15 @@ type Call struct {
 	ResultPPM   int64
 }
 
-// Player is a scoreboard row.
+// Player is a scoreboard row. Points are wins minus losses, so calling
+// often does not pay by itself.
 type Player struct {
 	Addr    address
 	Points  int
+	Wins    int
+	Losses  int
 	Calls   int
-	OpenIDs []int
+	OpenIDs []int // oldest first
 	Streak  int
 	Best    int
 }
@@ -96,6 +100,9 @@ func Open(cur realm, asset, venue string, up bool) int {
 	if !cur.IsCurrent() {
 		panic("spoofed realm")
 	}
+	if !unsafe.OriginSend().IsZero() {
+		panic("Kimchi Call takes no coins; send none")
+	}
 	who := cur.Previous().Address()
 	ppm, round, updated, ok := board.Premium(asset, venue)
 	if !ok {
@@ -110,6 +117,13 @@ func Open(cur realm, asset, venue string, up bool) int {
 	if len(p.OpenIDs) >= MaxOpen {
 		panic("at most " + strconv.Itoa(MaxOpen) + " open calls; wait for one to end")
 	}
+	// one open call per coin (on either exchange, whose premiums move
+	// together), so higher and lower cannot be called together for a sure point
+	for _, id := range p.OpenIDs {
+		if c := getCall(id); c != nil && c.Asset == asset {
+			panic("you already have an open call on " + asset + " (call " + strconv.Itoa(id) + ")")
+		}
+	}
 	c := &Call{
 		ID: nextID, Player: who, Asset: asset, Venue: venue, Up: up,
 		BaseRound: round, BasePPM: ppm, TargetRound: now/board.RoundSeconds + Horizon,
@@ -122,9 +136,11 @@ func Open(cur realm, asset, venue string, up bool) int {
 	return c.ID
 }
 
-// Settle closes a call once its target round has ended. Anyone can settle
-// any call. A target round that ended without reaching the board's quorum,
-// or that has left the board's history, voids the call.
+// Settle closes a call once its target round has ended, together with the
+// same player's other ended calls, oldest first, so streaks follow the
+// order the calls were made. Anyone can settle any call. A target round that
+// ended without reaching the board's quorum, or that has left the board's
+// history, voids the call.
 func Settle(cur realm, id int) string {
 	if !cur.IsCurrent() {
 		panic("spoofed realm")
@@ -140,7 +156,7 @@ func Settle(cur realm, id int) string {
 	if now < board.RoundTime(c.TargetRound+1) {
 		panic("target round " + strconv.FormatInt(c.TargetRound, 10) + " has not ended yet")
 	}
-	resolve(c, playerOf(c.Player))
+	settleMatured(playerOf(c.Player), now)
 	return c.State
 }
 
@@ -165,12 +181,15 @@ func resolve(c *Call, p *Player) {
 	case (result > c.BasePPM) == c.Up:
 		c.State = "won"
 		p.Points++
+		p.Wins++
 		p.Streak++
 		if p.Streak > p.Best {
 			p.Best = p.Streak
 		}
 	default:
 		c.State = "lost"
+		p.Points--
+		p.Losses++
 		p.Streak = 0
 	}
 	c.ResultPPM = result
@@ -182,7 +201,7 @@ func resolve(c *Call, p *Player) {
 		}
 	}
 	p.OpenIDs = keep
-	if c.State == "won" {
+	if c.State == "won" || c.State == "lost" {
 		bumpTop(p)
 	}
 }
@@ -227,8 +246,8 @@ func State(id int) string {
 }
 
 const (
-	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v1"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v1"
+	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v2"
 )
 
 func dir(up bool) string {
@@ -249,12 +268,16 @@ func Render(path string) string {
 		t := time.Unix(updated, 0).UTC().Add(9 * time.Hour).Format("15:04")
 		b.WriteString(ufmt.Sprintf("BTC on Upbit as of round %d (%s KST): **%s**.\n\n", round, t, kimchi.FormatPPM(ppm)))
 	}
-	b.WriteString("Open a call:\n\n")
+	b.WriteString("Open a call (one open call per coin; a win is +1 point, a loss -1):\n\n")
 	for _, sym := range []string{"BTC", "ETH", "XRP", "SOL"} {
-		b.WriteString(ufmt.Sprintf("- %s on Upbit: [higher](%s$help&func=Open&asset=%s&venue=upbit&up=true) or [lower](%s$help&func=Open&asset=%s&venue=upbit&up=false)\n",
-			sym, callLink, sym, callLink, sym))
+		b.WriteString("- " + sym + ":")
+		for _, venue := range []string{"upbit", "bithumb"} {
+			b.WriteString(ufmt.Sprintf(" %s [higher](%s$help&func=Open&asset=%s&venue=%s&up=true) or [lower](%s$help&func=Open&asset=%s&venue=%s&up=false);",
+				venue, callLink, sym, venue, callLink, sym, venue))
+		}
+		b.WriteString("\n")
 	}
-	b.WriteString("\nAnyone can settle an ended call with `Settle(id)`; your own ended calls also settle when you open the next one.\n\n")
+	b.WriteString("\nAnyone can settle an ended call; your own ended calls also settle when you open the next one.\n\n")
 
 	var open, done []*Call
 	scanned := 0
@@ -274,21 +297,30 @@ func Render(path string) string {
 	if len(open) == 0 {
 		b.WriteString("None.\n\n")
 	} else {
-		b.WriteString("| Id | Player | Call | From (round) | Judged on round |\n|--:|---|---|---|--:|\n")
+		now := time.Now().Unix()
+		b.WriteString("| Id | Player | Call | From (round) | Judged on round | |\n|--:|---|---|---|--:|---|\n")
 		for _, c := range open {
-			b.WriteString(ufmt.Sprintf("| %d | %s | %s %s on %s | %s (%d) | %d |\n",
-				c.ID, short(c.Player), c.Asset, dir(c.Up), c.Venue, kimchi.FormatPPM(c.BasePPM), c.BaseRound, c.TargetRound))
+			action := "waiting"
+			if now >= board.RoundTime(c.TargetRound+1) {
+				action = ufmt.Sprintf("[settle](%s$help&func=Settle&id=%d)", callLink, c.ID)
+			}
+			b.WriteString(ufmt.Sprintf("| %d | %s | %s %s on %s | %s (%d) | %d | %s |\n",
+				c.ID, short(c.Player), c.Asset, dir(c.Up), c.Venue, kimchi.FormatPPM(c.BasePPM), c.BaseRound, c.TargetRound, action))
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString(ufmt.Sprintf("## Scoreboard\n\n%d calls, %d settled.\n\n", nextID-1, settled))
+	b.WriteString(ufmt.Sprintf("## Scoreboard\n\n%d calls, %d settled. Points are wins minus losses.\n\n", nextID-1, settled))
 	if len(top) == 0 {
 		b.WriteString("No points yet.\n\n")
 	} else {
-		b.WriteString("| Player | Points | Calls | Best streak |\n|---|--:|--:|--:|\n")
+		b.WriteString("| Player | Points | Won | Lost | Best streak |\n|---|--:|--:|--:|--:|\n")
 		for _, a := range top {
-			p := playerOf(a)
-			b.WriteString(ufmt.Sprintf("| %s | %d | %d | %d |\n", short(p.Addr), p.Points, p.Calls, p.Best))
+			v := players.Get(a.String())
+			if v == nil {
+				continue
+			}
+			p := v.(*Player)
+			b.WriteString(ufmt.Sprintf("| %s | %d | %d | %d | %d |\n", short(p.Addr), p.Points, p.Wins, p.Losses, p.Best))
 		}
 		b.WriteString("\n")
 	}

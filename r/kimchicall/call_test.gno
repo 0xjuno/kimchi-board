@@ -1,6 +1,7 @@
 package kimchicall
 
 import (
+	"chain"
 	"strconv"
 	"strings"
 	"testing"
@@ -8,7 +9,7 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v1"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
 )
 
 const admin address = "g1prz2qtaxepassstanjpefj6udlwd4tzthealkc"
@@ -58,6 +59,14 @@ func TestCallLifecycle(cur realm, t *testing.T) {
 	down := Open(cross(cur), "BTC", "upbit", false)
 	target := base + 1 + Horizon
 
+	// the same player cannot hedge with the opposite call on the same coin
+	uassert.AbortsContains(t, cur, "you already have an open call on BTC", func() { Open(cross(cur), "BTC", "upbit", true) })
+	uassert.AbortsContains(t, cur, "you already have an open call on BTC", func() { Open(cross(cur), "BTC", "bithumb", true) })
+	// coins sent with a call are refused
+	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 1000)))
+	uassert.AbortsContains(t, cur, "takes no coins", func() { Open(cross(cur), "ETH", "upbit", true) })
+	testing.SetOriginSend(nil)
+
 	// the target round has not ended
 	uassert.AbortsContains(t, cur, "has not ended yet", func() { Settle(cross(cur), up) })
 
@@ -72,7 +81,7 @@ func TestCallLifecycle(cur realm, t *testing.T) {
 	uassert.Equal(t, "won", Settle(cross(cur), up))
 	uassert.Equal(t, "lost", Settle(cross(cur), down))
 	uassert.Equal(t, 1, Points(alice))
-	uassert.Equal(t, 0, Points(bob))
+	uassert.Equal(t, -1, Points(bob), "a loss costs a point")
 	uassert.AbortsContains(t, cur, "call already won", func() { Settle(cross(cur), up) })
 
 	page := Render("")
@@ -103,10 +112,9 @@ func TestMaxOpenAndAutoSettle(cur realm, t *testing.T) {
 	confirmRound(cur, 142_800_000)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	first := Open(cross(cur), "XRP", "upbit", true)
-	for i := 1; i < MaxOpen; i++ {
-		Open(cross(cur), "XRP", "upbit", true)
-	}
-	uassert.AbortsContains(t, cur, "open calls; wait for one to end", func() { Open(cross(cur), "XRP", "upbit", true) })
+	Open(cross(cur), "ETH", "bithumb", true)
+	Open(cross(cur), "SOL", "upbit", false)
+	uassert.AbortsContains(t, cur, "open calls; wait for one to end", func() { Open(cross(cur), "BTC", "upbit", true) })
 
 	// confirm rounds until the calls' target round has ended; the next Open
 	// settles them first, so a losing call cannot be left open to dodge it

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
+	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/avl/v0"
 )
 
@@ -306,7 +306,9 @@ func recompute(rd *Round) {
 		panic("usdt premium: " + err.Error())
 	}
 	rd.USDTPPM = usdt
-	rd.Confirmed = n >= quorum
+	// once confirmed a round stays confirmed, also if the admin raises the
+	// quorum later, so LatestRound never points at an unconfirmed round
+	rd.Confirmed = rd.Confirmed || n >= quorum
 }
 
 // parsePayload reads a report. It returns an error string instead of

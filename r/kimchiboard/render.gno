@@ -5,14 +5,14 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
+	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/ufmt/v0"
 )
 
 const (
-	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v1"
-	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v1"
+	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
+	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v2"
 	sparkLen  = 36
 	listLen   = 48
 )
@@ -97,7 +97,7 @@ func renderHome() string {
 		for _, s := range series {
 			hist = append(hist, s.UpbitPPM[i])
 		}
-		own, _ := CoinPremiumAt(sym, VenueUpbit, rd.ID)
+		own, _ := coinPremium(rd, i, VenueUpbit)
 		b.WriteString(ufmt.Sprintf("| [%s](%s:asset/%s) | %s | %s | **%s** | %s | %s | %s |\n",
 			sym, realmLink, sym,
 			kimchi.FormatFixed(m.Upbit, kimchi.KRWScale, krwDecimals(m.Upbit)),
@@ -117,7 +117,7 @@ func renderHome() string {
 	b.WriteString("## Use it from your realm\n\n")
 	b.WriteString("```go\nimport board \"gno.land" + realmLink + "\"\n\n")
 	b.WriteString("ppm, round, updated, ok := board.Premium(\"BTC\", \"upbit\") // 10_000 ppm = 1%\n```\n\n")
-	b.WriteString("Only confirmed rounds are readable. The math lives in the pure package [kimchi](" + pkgLink + ") (median, premium, freshness, formatting). ")
+	b.WriteString("Only confirmed rounds' prices and premiums are readable. The math lives in the pure package [kimchi](" + pkgLink + ") (median, premium, freshness, formatting). ")
 	b.WriteString("[Kimchi Call](" + callLink + ") is a small game that settles on these rounds.\n\n")
 	b.WriteString("[Reporters](" + realmLink + ":reporters)")
 	for _, sym := range assets {
@@ -289,7 +289,7 @@ func renderReporters() string {
 			}
 		}
 	}
-	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the newest %d rounds, which keep their raw reports.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
+	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the finished rounds that still keep their raw reports (up to the newest %d), leaving out rounds with a single report.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
 	b.WriteString("| Name | Address | Sources | Reports | Starred | Last round | Active |\n|---|---|---|--:|--:|--:|---|\n")
 	reporters.Iterate("", "", func(k string, v any) bool {
 		r := v.(*Reporter)
