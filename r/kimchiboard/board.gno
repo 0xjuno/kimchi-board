@@ -32,8 +32,9 @@ const (
 	// FlagPPM marks a reported value that is this far from the round
 	// median (20_000 ppm = 2%). Flags are shown, the value still counts.
 	FlagPPM int64 = 20_000
-	// KeepRounds bounds the history so storage does not grow forever
-	// (144 rounds of 10 minutes = 24 hours).
+	// KeepRounds bounds the history so storage does not grow forever: the
+	// newest 144 rounds that received a report (24 hours when every
+	// 10-minute round gets one).
 	KeepRounds = 144
 )
 

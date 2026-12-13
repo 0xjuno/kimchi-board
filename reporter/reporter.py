@@ -59,15 +59,16 @@ def send(key, net, payload, gas_wanted, gas_fee):
     p = subprocess.run(cmd, input=pw + "\n", capture_output=True, text=True, timeout=120)
     out = p.stdout + p.stderr
     res = {"ok": "OK!" in out}
-    for name, pat in [("round", r"^\((\d+) int64\)"), ("gas_used", r"GAS USED:\s+(\d+)"),
-                      ("height", r"HEIGHT:\s+(\d+)"), ("tx", r"TX HASH:\s+(\S+)")]:
+    for name, pat in [("round", r"^\((\d+) int64\)"), ("gas_used", r"^GAS USED:[ \t]*(\d+)"),
+                      ("height", r"^HEIGHT:[ \t]*(\d+)"), ("tx", r"^TX HASH:[ \t]*(\S+)")]:
         m = re.search(pat, out, re.M)
         if m:
             res[name] = int(m.group(1)) if name != "tx" else m.group(1)
     if not res["ok"]:
-        # keep the first error line, not the whole stack
-        m = re.search(r"(Data: .*|panic: .*|.*Error.*)", out)
+        # keep the first "Data:" line (the realm's panic message), not the stack
+        m = re.search(r"^Data: (.*)$", out, re.M) or re.search(r"(panic: .*|.*Error.*)", out)
         res["error"] = (m.group(1) if m else out.strip()[:300])[:300]
+        res.pop("tx", None)
     return res
 
 

@@ -85,34 +85,34 @@ func renderHome() string {
 		rd.ID, len(rd.Reports), activeCount(), stamp(rd.Updated), realmLink, rd.ID))
 
 	series := confirmedSeries(sparkLen)
-	b.WriteString("| Coin | Upbit (KRW) | Bithumb (KRW) | Abroad (USD) | Abroad in KRW | Upbit premium | Bithumb premium | Upbit premium, last rounds |\n")
-	b.WriteString("|---|--:|--:|--:|--:|--:|--:|---|\n")
+	b.WriteString(ufmt.Sprintf("USD/KRW rate **%s**, USDT on Upbit **%s** won: the dollar itself costs **%s** more in Korea.\n\n",
+		kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2),
+		kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2),
+		kimchi.FormatPPM(rd.USDTPPM)))
+	b.WriteString("| Coin | Upbit (KRW) | Abroad (USD) | Upbit premium | coin's own part | Bithumb premium | trend |\n")
+	b.WriteString("|---|--:|--:|--:|--:|--:|---|\n")
 	for i, sym := range assets {
 		m := rd.Med[i]
-		implied, _ := kimchi.ImpliedKRW(m.USD, rd.FX)
 		var hist []int64
 		for _, s := range series {
 			hist = append(hist, s.UpbitPPM[i])
 		}
-		b.WriteString(ufmt.Sprintf("| [%s](%s:asset/%s) | %s | %s | %s | %s | **%s** | %s | %s |\n",
+		own, _ := CoinPremiumAt(sym, VenueUpbit, rd.ID)
+		b.WriteString(ufmt.Sprintf("| [%s](%s:asset/%s) | %s | %s | **%s** | %s | %s | %s |\n",
 			sym, realmLink, sym,
 			kimchi.FormatFixed(m.Upbit, kimchi.KRWScale, krwDecimals(m.Upbit)),
-			kimchi.FormatFixed(m.Bithumb, kimchi.KRWScale, krwDecimals(m.Bithumb)),
 			kimchi.FormatFixed(m.USD, kimchi.USDScale, usdDecimals(m.USD)),
-			kimchi.FormatFixed(implied, kimchi.KRWScale, krwDecimals(implied)),
 			kimchi.FormatPPM(rd.UpbitPPM[i]),
+			kimchi.FormatPPM(own),
 			kimchi.FormatPPM(rd.BithumbPPM[i]),
 			kimchi.Sparkline(hist)))
 	}
 	b.WriteString("\n")
+	b.WriteString("Premium = won price / (dollar price x USD/KRW rate) - 1. The coin's own part prices the dollar at USDT on Upbit instead of the rate, so it leaves out the dollar premium. All of it is computed in integers from the round medians.\n\n")
 	if c := chartSVG(series); c != "" {
 		b.WriteString(c + "\n\n")
+		b.WriteString(ufmt.Sprintf("Upbit premium of each coin and the dollar premium (dashed) over the last %d confirmed rounds.\n\n", len(series)))
 	}
-	b.WriteString(ufmt.Sprintf("USD/KRW reference rate **%s**. USDT on Upbit **%s** won, %s against the rate: that part of every premium is the dollar itself costing more in Korea, the rest is the coin.\n\n",
-		kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2),
-		kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2),
-		kimchi.FormatPPM(rd.USDTPPM)))
-	b.WriteString(ufmt.Sprintf("Premium = won price / (dollar price x USD/KRW rate) - 1, computed in integers from the round medians. The sparkline covers the last %d confirmed rounds.\n\n", len(series)))
 
 	b.WriteString("## Use it from your realm\n\n")
 	b.WriteString("```go\nimport board \"gno.land" + realmLink + "\"\n\n")
@@ -127,10 +127,10 @@ func renderHome() string {
 	return b.String()
 }
 
-// krwDecimals shows won to the won for large prices and to the hundredth
-// for cheap coins.
+// krwDecimals shows won to the won, and to the hundredth only for prices
+// under 100 won.
 func krwDecimals(v int64) int {
-	if v >= 100_000*kimchi.KRWScale {
+	if v >= 100*kimchi.KRWScale {
 		return 0
 	}
 	return 2

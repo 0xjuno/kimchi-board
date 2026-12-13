@@ -96,6 +96,14 @@ func TestRoundLifecycle(cur realm, t *testing.T) {
 	uassert.Equal(t, int64(100_025_000_000), usd)
 	uassert.Equal(t, int64(14_010_000), fx)
 
+	// the coin's own part prices the dollar at the USDT median (1,415 won):
+	// 142,900,000 / (100,025 x 1,415) - 1 = +0.96416%
+	own, ok := CoinPremiumAt("BTC", "upbit", id)
+	uassert.True(t, ok)
+	uassert.Equal(t, int64(9_641), own)
+	_, ok = CoinPremiumAt("BTC", "binance", id)
+	uassert.False(t, ok, "unknown venue")
+
 	// USDT 14 won over a rate of 1401 is +0.9993%
 	u, ok := USDTPremium(id)
 	uassert.True(t, ok)

@@ -1,6 +1,10 @@
 package kimchiboard
 
-import "strings"
+import (
+	"strings"
+
+	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
+)
 
 // Read functions for other realms. They return plain values (never pointers
 // into this realm's state) and only ever expose confirmed rounds, so a
@@ -49,6 +53,33 @@ func PremiumAt(asset, venue string, round int64) (ppm int64, ok bool) {
 		return rd.BithumbPPM[i], true
 	}
 	return 0, false
+}
+
+// CoinPremiumAt returns the coin's own premium in a confirmed round: the
+// won price against the dollar price converted at the Upbit USDT price
+// instead of the USD/KRW rate. It leaves out the dollar premium, so it shows
+// how much of the kimchi premium belongs to the coin itself.
+func CoinPremiumAt(asset, venue string, round int64) (ppm int64, ok bool) {
+	i := assetIndex(asset)
+	if i < 0 {
+		return 0, false
+	}
+	rd, found := confirmedRound(round)
+	if !found {
+		return 0, false
+	}
+	won := rd.Med[i].Upbit
+	if venue == VenueBithumb {
+		won = rd.Med[i].Bithumb
+	} else if venue != VenueUpbit {
+		return 0, false
+	}
+	// USDT is in KRWScale; KimchiPPM takes the rate in FXScale
+	p, err := kimchi.KimchiPPM(won, rd.Med[i].USD, rd.USDT*(kimchi.FXScale/kimchi.KRWScale))
+	if err != nil {
+		return 0, false
+	}
+	return p, true
 }
 
 // Premium returns the premium of asset on venue in the newest confirmed

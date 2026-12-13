@@ -22,7 +22,22 @@ REPORTERS = [
 ]
 
 
+def bump_local_block():
+    """gnodev only makes a block when a transaction arrives, so an idle local
+    chain keeps an old block time and the board refuses reports as stale.
+    A 1ugnot self-transfer produces a fresh block first. Local only."""
+    pw = open(os.environ["KB_PW_FILE"]).read().strip()
+    cmd = [os.environ.get("GNOKEY", "gnokey"), "maketx", "send", "-send", "1ugnot", "-to",
+           "g1w5l73muezfjy22sg76j7vgq5xrl6z8eqj70p3p", "-gas-fee", "4000ugnot", "-gas-wanted", "2000000",
+           "-chainid", "dev", "-remote", "http://127.0.0.1:26657", "-broadcast", "-insecure-password-stdin"]
+    if os.environ.get("GNOHOME"):
+        cmd += ["-home", os.environ["GNOHOME"]]
+    subprocess.run(cmd + ["kbplayer"], input=pw + "\n", capture_output=True, text=True, timeout=60)
+
+
 def run_round(net, extra):
+    if net == "local":
+        bump_local_block()
     for key, usd, fx in REPORTERS:
         cmd = [sys.executable, os.path.join(HERE, "reporter.py"), "--key", key,
                "--usd", usd, "--fx", fx, "--net", net] + extra
