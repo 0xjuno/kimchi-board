@@ -176,7 +176,7 @@ func renderAsset(sym string) string {
 func renderRound(id int64) string {
 	rd, found := loadRound(id)
 	if !found {
-		return "# Round not found\n\nOnly the newest " + strconv.Itoa(KeepRounds) + " rounds are kept.\n\n[Back to the board](" + realmLink + ")\n"
+		return "# Round not found\n\nOnly the newest " + strconv.Itoa(keepRounds) + " rounds are kept.\n\n[Back to the board](" + realmLink + ")\n"
 	}
 	var b strings.Builder
 	state := "pending"
@@ -289,7 +289,7 @@ func renderReporters() string {
 			}
 		}
 	}
-	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the rounds still kept (up to %d).\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), KeepRounds))
+	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the newest %d rounds, which keep their raw reports.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
 	b.WriteString("| Name | Address | Sources | Reports | Starred | Last round | Active |\n|---|---|---|--:|--:|--:|---|\n")
 	reporters.Iterate("", "", func(k string, v any) bool {
 		r := v.(*Reporter)

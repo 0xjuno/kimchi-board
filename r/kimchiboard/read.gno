@@ -20,6 +20,9 @@ func Assets() string { return strings.Join(assets[:], ",") }
 // Quorum returns how many reports confirm a round.
 func Quorum() int { return quorum }
 
+// KeepRounds returns how many rounds the history keeps.
+func KeepRounds() int { return keepRounds }
+
 // LatestRound returns the id of the newest confirmed round, or 0.
 func LatestRound() int64 { return latestConfirmed }
 

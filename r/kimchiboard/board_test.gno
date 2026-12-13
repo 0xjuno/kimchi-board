@@ -50,6 +50,14 @@ func TestOnlyAdminManagesReporters(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, "only the admin can do this", func() {
 		SetQuorum(cross(cur), 1)
 	})
+	uassert.AbortsWithMessage(t, cur, "only the admin can do this", func() {
+		SetKeepRounds(cross(cur), 48)
+	})
+	testing.SetRealm(testing.NewUserRealm(admin))
+	uassert.AbortsContains(t, cur, "keep rounds must be between", func() { SetKeepRounds(cross(cur), 5) })
+	SetKeepRounds(cross(cur), 48)
+	uassert.Equal(t, 48, KeepRounds())
+	SetKeepRounds(cross(cur), MaxKeepRounds)
 }
 
 func TestRoundLifecycle(cur realm, t *testing.T) {

@@ -36,10 +36,11 @@ const (
 	// the round page. Older rounds keep medians and premiums only, which
 	// cuts the storage deposit a round locks.
 	RawRounds = 12
-	// KeepRounds bounds the history so storage does not grow forever: the
-	// newest 144 rounds that received a report (24 hours when every
-	// 10-minute round gets one).
-	KeepRounds = 144
+	// MaxKeepRounds caps the history so storage does not grow forever: at
+	// most the newest 144 rounds that received a report (24 hours when every
+	// 10-minute round gets one). The admin can keep fewer (SetKeepRounds) to
+	// lock a smaller storage deposit.
+	MaxKeepRounds = 144
 )
 
 // Venues are the Korean exchanges whose won prices are reported.
@@ -102,6 +103,7 @@ type Reporter struct {
 
 var (
 	quorum          = 2
+	keepRounds      = MaxKeepRounds
 	reporters       avl.Tree // address string -> *Reporter
 	rounds          avl.Tree // roundKey(id) -> summary line (store.gno)
 	raw             avl.Tree // roundKey(id) -> raw report lines, newest RawRounds only
@@ -172,6 +174,16 @@ func SetQuorum(cur realm, n int) {
 		panic("quorum must be between 1 and 16")
 	}
 	quorum = n
+}
+
+// SetKeepRounds sets how many rounds the history keeps, between RawRounds
+// and MaxKeepRounds. A smaller number takes effect as new rounds start.
+func SetKeepRounds(cur realm, n int) {
+	mustAdmin(cur)
+	if n < RawRounds || n > MaxKeepRounds {
+		panic("keep rounds must be between " + strconv.Itoa(RawRounds) + " and " + strconv.Itoa(MaxKeepRounds))
+	}
+	keepRounds = n
 }
 
 // Submit records the caller's report for the current round and returns the
@@ -249,7 +261,7 @@ func getOrCreateRound(id int64) *Round {
 	if k := len(order) - 1 - RawRounds; k >= 0 {
 		raw.Remove(roundKey(order[k]))
 	}
-	for len(order) > KeepRounds {
+	for len(order) > keepRounds {
 		rounds.Remove(roundKey(order[0]))
 		raw.Remove(roundKey(order[0]))
 		order = order[1:]

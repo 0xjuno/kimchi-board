@@ -78,11 +78,11 @@ def main():
     ap.add_argument("--usd", choices=sorted(sources.USD_SOURCES), required=True)
     ap.add_argument("--fx", choices=sorted(sources.FX_SOURCES), required=True)
     ap.add_argument("--net", choices=sorted(NETS), default="local")
-    ap.add_argument("--gas-wanted", type=int, default=20_000_000)
-    ap.add_argument("--gas-fee", type=int, default=0, help="ugnot; default gas-wanted/1000*2")
+    ap.add_argument("--gas-wanted", type=int, default=25_000_000)
+    ap.add_argument("--gas-fee", type=int, default=0, help="ugnot; default 1.1 ugnot per 1000 gas wanted (gas price 1ugnot per 1000 gas)")
     ap.add_argument("--dry", action="store_true", help="print the payload, send nothing")
     a = ap.parse_args()
-    fee = a.gas_fee or a.gas_wanted // 1000 * 2
+    fee = a.gas_fee or a.gas_wanted * 11 // 10_000
     payload, details = observe(a.usd, a.fx)
     if a.dry:
         print(payload)

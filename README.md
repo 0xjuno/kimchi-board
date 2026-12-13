@@ -38,7 +38,7 @@ gnoweb pages of the board: `""` overview with table and chart, `:asset/BTC` hist
 2. It calls `Submit(payload)` once per round. The realm refuses the report unless the caller is an active registered reporter calling directly (`IsUserCall`), the observation stamp is within 120 seconds of block time, all four coins are present, every value is a positive integer below 10^15, and the key has not already reported in this round.
 3. The round id is block time divided by 600 seconds. After each report the realm recomputes the median of every field (rate, USDT price, and each coin's Upbit, Bithumb and dollar price) across the round's reports, then the premiums from those medians. With three reports one wrong value cannot pull the median outside the other two; with two reports the median is their midpoint, so one wrong value moves it by half its error.
 4. The round is confirmed once it has 2 reports (the quorum, set by the admin; a new quorum applies to rounds that receive a report after the change). A confirmed round can still change until it ends, because a third report moves its medians. Values more than 2% from the round median are starred on the round page and counted on the reporters page; they still count.
-5. Storage stays small and bounded, because every stored byte on gno.land locks a deposit. Only the round in progress is kept as a struct. When the first report of the next round arrives, the finished round is folded into one line of integers (its medians and premiums) and its reports into their original payload lines. The newest 12 rounds keep those raw lines, and the newest 144 rounds that received a report are kept at all.
+5. Storage stays small and bounded, because every stored byte on gno.land locks a deposit. Only the round in progress is kept as a struct. When the first report of the next round arrives, the finished round is folded into one line of integers (its medians and premiums) and its reports into their original payload lines. The newest 12 rounds keep those raw lines, and at most the newest 144 rounds that received a report are kept at all; the admin can keep fewer (`SetKeepRounds`, 12 to 144) to lock a smaller deposit.
 6. Read functions (`Premium`, `PremiumAt`, `CoinPremiumAt`, `Prices`, `USDTPremium`, `LatestRound`) only return confirmed rounds, and return plain values, never pointers into the board's state. A consumer that needs a final value waits until block time reaches `RoundTime(round+1)`.
 
 ## The math
@@ -74,7 +74,7 @@ Kimchi Call (`r/.../kimchicall/v1`) does exactly this. `Open(asset, venue, up)` 
 
 ## Trust model and limits
 
-- In this demo all three reporter keys are run by the author on one machine, together with the admin key. The sources are independent, the operators are not. The admin key can add and remove reporters and change the quorum, and cannot be rotated; adding outside operators is the next step.
+- In this demo all three reporter keys are run by the author on one machine, together with the admin key. The sources are independent, the operators are not. The admin key can add and remove reporters, change the quorum and the history length, and cannot be rotated; adding outside operators is the next step.
 - The three USD/KRW sources publish daily reference rates, not live quotes, so the dollar premium moves with USDT on Upbit during the day and with the rate once a day.
 - Prices are last trades from public tickers, not order book depth. A thin book can trade away from the rest of the market.
 - If the reporter loop stops, the board keeps showing its newest confirmed round with its time, and Kimchi Call refuses new calls once that round is more than 10 minutes old.
@@ -101,7 +101,7 @@ python3 reporter/loop.py --net local --once
 | `TestMedian` | odd and even counts, overflow-safe midpoint, input left unchanged, one outlier of three ignored |
 | `TestDeviationPPM`, `TestFresh` | the 2% star and the staleness window |
 | `TestFormatFixed`, `TestFormatPPM`, `TestSparkline` | display formatting, including the minimum `int64` |
-| `TestOnlyAdminManagesReporters` | outsiders cannot add reporters or change the quorum |
+| `TestOnlyAdminManagesReporters` | outsiders cannot add reporters, change the quorum or the history length; the history length stays within 12 to 144 |
 | `TestRoundLifecycle` | unregistered key refused, one report not readable, double report refused, quorum confirms, a wild third report is excluded and the median moves to the middle honest value, the coin's own part against USDT, the round page stars the wild value, the next round starts at the next 600 seconds |
 | `TestStaleAndBadPayloads` | stale stamp, missing coin, negative price, unknown coin, missing fields |
 | `TestRemovedReporterCannotReport` | removal and re-adding |
