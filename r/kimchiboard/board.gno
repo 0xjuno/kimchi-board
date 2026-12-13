@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi"
+	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
 	"gno.land/p/nt/avl/v0"
 )
 

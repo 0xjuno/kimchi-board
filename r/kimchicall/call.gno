@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi"
+	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v1"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/ufmt/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v1"
 )
 
 const (
@@ -170,7 +170,7 @@ func State(id int) string {
 	return ""
 }
 
-const boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard"
+const boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v1"
 
 func dir(up bool) string {
 	if up {

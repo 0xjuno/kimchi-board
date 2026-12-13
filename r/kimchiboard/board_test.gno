@@ -163,6 +163,9 @@ func TestRenderPages(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(home, "# Kimchi Board"))
 	uassert.True(t, strings.Contains(Render("asset/BTC"), "BTC kimchi premium"))
 	uassert.True(t, strings.Contains(Render("asset/DOGE"), "Not found"))
-	uassert.True(t, strings.Contains(Render("reporters"), "rep1"))
+	reps := Render("reporters")
+	uassert.True(t, strings.Contains(reps, "rep1"))
+	// rep3 sent the wild BTC price in the lifecycle test: one starred report
+	uassert.True(t, strings.Contains(reps, "| 1 of "), "starred count must show")
 	uassert.True(t, strings.Contains(Render("round/x"), "Not found"))
 }
