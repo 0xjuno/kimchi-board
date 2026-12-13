@@ -1,0 +1,86 @@
+$ gno test -v ./...   (gno v1.8.1, 2026-12-13)
+=== RUN   TestFormatFixed
+--- PASS: TestFormatFixed (0.00s)
+--- GAS:  960200
+=== RUN   TestFormatPPM
+--- PASS: TestFormatPPM (0.00s)
+--- GAS:  631515
+=== RUN   TestSparkline
+--- PASS: TestSparkline (0.00s)
+--- GAS:  509074
+=== RUN   TestMulDiv
+--- PASS: TestMulDiv (0.00s)
+--- GAS:  461498
+=== RUN   TestImpliedKRW
+--- PASS: TestImpliedKRW (0.00s)
+--- GAS:  453194
+=== RUN   TestPremiumPPM
+--- PASS: TestPremiumPPM (0.00s)
+--- GAS:  558228
+=== RUN   TestKimchiPPM
+--- PASS: TestKimchiPPM (0.00s)
+--- GAS:  454372
+=== RUN   TestDeviationPPM
+--- PASS: TestDeviationPPM (0.00s)
+--- GAS:  422767
+=== RUN   TestMedian
+--- PASS: TestMedian (0.00s)
+--- GAS:  695820
+=== RUN   TestFresh
+--- PASS: TestFresh (0.00s)
+--- GAS:  385732
+ok      ./p/kimchi 	2.48s
+=== RUN   TestCallLifecycle
+--- PASS: TestCallLifecycle (0.10s)
+--- GAS:  113570776
+=== RUN   TestStaleBoardAndVoid
+--- PASS: TestStaleBoardAndVoid (0.01s)
+--- GAS:  16071929
+=== RUN   TestMaxOpenAndAutoSettle
+--- PASS: TestMaxOpenAndAutoSettle (0.08s)
+--- GAS:  105262090
+=== RUN   TestSweepSettlesAnyonesEndedCalls
+--- PASS: TestSweepSettlesAnyonesEndedCalls (0.07s)
+--- GAS:  79544244
+ok      ./r/kimchicall 	3.58s
+=== RUN   TestOnlyAdminManagesReporters
+--- PASS: TestOnlyAdminManagesReporters (0.00s)
+--- GAS:  980287
+=== RUN   TestRoundLifecycle
+--- PASS: TestRoundLifecycle (0.07s)
+--- GAS:  58834348
+=== RUN   TestStaleAndBadPayloads
+--- PASS: TestStaleAndBadPayloads (0.00s)
+--- GAS:  11786488
+=== RUN   TestRemovedReporterCannotReport
+--- PASS: TestRemovedReporterCannotReport (0.00s)
+--- GAS:  7694795
+=== RUN   TestRenderPages
+--- PASS: TestRenderPages (0.05s)
+--- GAS:  83186746
+=== RUN   TestRawWindowKeepsSummaries
+--- PASS: TestRawWindowKeepsSummaries (0.27s)
+--- GAS:  360567841
+=== RUN   TestChartStaysSmallOnWildValues
+--- PASS: TestChartStaysSmallOnWildValues (0.02s)
+--- GAS:  37630409
+=== RUN   TestQuorumRaiseKeepsConfirmedRounds
+--- PASS: TestQuorumRaiseKeepsConfirmedRounds (0.02s)
+--- GAS:  22370154
+=== RUN   TestFullHistoryRenders
+--- PASS: TestFullHistoryRenders (4.18s)
+--- GAS:  4130018686
+=== RUN   TestGasProbeHome
+--- PASS: TestGasProbeHome (0.15s)
+--- GAS:  227423543
+=== RUN   TestGasProbeAsset
+--- PASS: TestGasProbeAsset (0.16s)
+--- GAS:  302023752
+=== RUN   TestGasProbeReporters
+--- PASS: TestGasProbeReporters (0.14s)
+--- GAS:  345832904
+=== RUN   TestGasProbeRound
+--- PASS: TestGasProbeRound (0.01s)
+--- GAS:  37712580
+ok      ./r/kimchiboard 	8.40s
+test rc=0

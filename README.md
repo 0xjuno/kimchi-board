@@ -99,7 +99,7 @@ python3 reporter/loop.py --net local --once
 
 `reporter/reporter.py` signs with `gnokey` and appends every attempt that finishes (payload, result, and the hash of accepted transactions) to `evidence/reports-<net>.jsonl`. `reporter/gen_evidence.py <net>` writes the section below from that log.
 
-On a full history (144 rounds of 3 reports, built by `TestFullHistoryRenders`), the `TestGasProbe*` tests each render one page; `gno test -v` printed about 230M gas for the overview, 300M for a coin page, 350M for the reporters page and 40M for a round page, under the 3,000M gas a gno.land query may use.
+On a full history (144 rounds of 3 reports, built by `TestFullHistoryRenders`), the `TestGasProbe*` tests each render one page; `gno test -v` printed about 230M gas for the overview, 300M for a coin page, 350M for the reporters page and 40M for a round page (`evidence/gno-test-v.txt`), under the 3,000M gas a gno.land query may use.
 
 ## On-chain evidence
 
