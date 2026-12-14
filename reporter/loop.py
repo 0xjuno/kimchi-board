@@ -13,7 +13,7 @@ import time
 import os
 
 ROUND = 600
-OFFSET = 60  # seconds after the round starts
+OFFSET = int(os.environ.get("KB_OFFSET", "60"))  # seconds after the round starts
 HERE = os.path.dirname(os.path.abspath(__file__))
 # key, dollar source, USD/KRW source, route into Upbit and Bithumb
 REPORTERS = [

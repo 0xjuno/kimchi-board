@@ -64,8 +64,14 @@ def send(key, net, payload, gas_wanted, gas_fee):
     cmd.append(key)
     with open(PW_FILE) as f:
         pw = f.read().strip()
-    p = subprocess.run(cmd, input=pw + "\n", capture_output=True, text=True, timeout=120)
-    out = p.stdout + p.stderr
+    # the key store is a single-writer database: if another gnokey holds it
+    # (a second loop on another network), wait and try again
+    for attempt in range(6):
+        p = subprocess.run(cmd, input=pw + "\n", capture_output=True, text=True, timeout=120)
+        out = p.stdout + p.stderr
+        if "error initializing DB" not in out:
+            break
+        time.sleep(4 + 3 * attempt)
     res = {"ok": "OK!" in out}
     for name, pat in [("round", r"^\((\d+) int64\)"), ("gas_used", r"^GAS USED:[ \t]*(\d+)"),
                       ("height", r"^HEIGHT:[ \t]*(\d+)"), ("tx", r"^TX HASH:[ \t]*(\S+)")]:
