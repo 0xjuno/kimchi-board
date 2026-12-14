@@ -369,3 +369,60 @@ func TestBenchAndRestore(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(admin))
 	RemoveReporter(cross(cur), drill)
 }
+
+func TestPremiumsMustAgree(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(400 * RoundSeconds / 5)
+	now := time.Now().Unix()
+	id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	// every field within 2% of the midpoint, but won up 3% and dollar down
+	// 3%: the premium this report implies is about 6 points higher
+	submitAs(cur, rep2, payload(now, 1400, 147_084_000, 142_660_000, 97_000))
+	_, ok := PremiumAt("BTC", "upbit", id)
+	uassert.False(t, ok, "premiums 6 points apart must wait for a third report")
+	submitAs(cur, rep3, payload(now, 1400, 142_810_000, 142_660_000, 100_000))
+	_, ok = PremiumAt("BTC", "upbit", id)
+	uassert.True(t, ok)
+}
+
+func TestRemoveDropsQueuedChanges(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(1500 * RoundSeconds / 5)
+	testing.SetRealm(testing.NewUserRealm(admin))
+	// a rename of rep2 is queued, then rep2 is removed: the rename must not revive it
+	AddReporter(cross(cur), rep2, "rep2 renamed", "kraken + open.er-api")
+	RemoveReporter(cross(cur), rep2)
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	uassert.Equal(t, 0, ApplyChanges(cross(cur)))
+	_, active, _ := ReporterState(rep2)
+	uassert.False(t, active, "a removed key stays removed")
+	// a queued lower quorum is dropped by a later raise
+	SetQuorum(cross(cur), 1)
+	SetQuorum(cross(cur), 3)
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	ApplyChanges(cross(cur))
+	uassert.Equal(t, 3, Quorum())
+	// a removed key's report in the round in progress stops counting at once
+	now := time.Now().Unix()
+	AddReporter(cross(cur), rep2, "rep2", "kraken + open.er-api")
+	SetQuorum(cross(cur), 3)
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	ApplyChanges(cross(cur))
+	now = time.Now().Unix()
+	id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	submitAs(cur, rep2, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	testing.SetRealm(testing.NewUserRealm(admin))
+	RemoveReporter(cross(cur), rep2)
+	submitAs(cur, rep3, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	_, ok := PremiumAt("BTC", "upbit", id)
+	uassert.False(t, ok, "with rep2 removed only two reports count, short of quorum 3")
+	// put things back
+	testing.SetRealm(testing.NewUserRealm(admin))
+	AddReporter(cross(cur), rep2, "rep2", "kraken + open.er-api")
+	SetQuorum(cross(cur), 2)
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	ApplyChanges(cross(cur))
+	_, active, _ = ReporterState(rep2)
+	uassert.True(t, active)
+	uassert.Equal(t, 2, Quorum())
+}

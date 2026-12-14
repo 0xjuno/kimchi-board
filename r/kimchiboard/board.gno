@@ -37,6 +37,10 @@ const (
 	// three reports count, because with two reports a star cannot tell which
 	// one is off.
 	BenchAfter = 3
+	// AgreePPM is how far apart (5_000 ppm = 0.5 percentage points) the
+	// premiums two reports imply on their own may be before the round waits
+	// for a third report.
+	AgreePPM int64 = 5_000
 	// RawRounds is how many of the newest finished rounds (besides the round
 	// in progress) keep every raw report for the round page. Older rounds keep
 	// medians and premiums only, which cuts the storage deposit a round locks.
@@ -100,16 +104,17 @@ type Round struct {
 
 // Reporter is a registered reporting key.
 type Reporter struct {
-	Addr      address
-	Name      string
-	Sources   string // where this key fetches abroad prices and the rate
-	Reports   int
-	LastRound int64
-	Active    bool
-	Benched   bool
-	StarRun   int // finished rounds in a row with a starred report
-	CleanRun  int // finished rounds in a row with a clean report
-	Benches   int // times this key was benched
+	Addr       address
+	Name       string
+	Sources    string // where this key fetches abroad prices and the rate
+	Reports    int
+	LastRound  int64
+	Active     bool
+	Benched    bool
+	StarRun    int   // finished rounds in a row with a starred report
+	CleanRun   int   // finished rounds in a row with a clean report
+	Benches    int   // times this key was benched
+	LastJudged int64 // the last finished round its report was judged in
 }
 
 var (
@@ -174,10 +179,10 @@ func Submit(cur realm, payload string) int64 {
 	r.Reporter = caller
 	r.IncludedAt = now
 	r.Payload = payload
-	r.Excluded = rep.Benched
 
 	id := now / RoundSeconds
-	rd := getOrCreateRound(id)
+	rd := getOrCreateRound(id) // judges the round that just ended first
+	r.Excluded = rep.Benched
 	for _, prev := range rd.Reports {
 		if prev.Reporter == caller {
 			panic("already reported in round " + strconv.FormatInt(id, 10))
@@ -229,15 +234,17 @@ func getOrCreateRound(id int64) *Round {
 }
 
 // recompute takes the median of every field across the round's reports
-// from keys that are not benched, and derives the premiums from the medians.
-// The round is confirmed once those reports reach the quorum and, while
-// there are fewer than three, agree: with two reports the median is their
-// midpoint, so a value more than FlagPPM from it waits for a third report
-// to settle which one is off. Once confirmed, a round stays confirmed.
+// from keys that are active and not benched, and derives the premiums from
+// the medians. The round is confirmed once those reports reach the quorum
+// and, while there are fewer than three, agree: every value within FlagPPM
+// of the median, and every premium each report implies on its own within
+// AgreePPM of the others. With two reports the median is their midpoint, so
+// a disagreement waits for a third report to settle which one is off. Once
+// confirmed, a round stays confirmed.
 func recompute(rd *Round) {
 	var used []Report
 	for _, r := range rd.Reports {
-		if !r.Excluded {
+		if !r.Excluded && isActive(r.Reporter) {
 			used = append(used, r)
 		}
 	}
@@ -288,16 +295,63 @@ func recompute(rd *Round) {
 				return // the two disagree: wait for a third report
 			}
 		}
+		if !premiumsAgree(used) {
+			return
+		}
 	}
 	rd.Confirmed = true
 }
 
-// judge runs when a round has ended: in a round with at least three
+// premiumsAgree reports whether the premiums each report implies on its own
+// (every coin on both venues, and the dollar premium) lie within AgreePPM of
+// each other. It closes the gap a per-field check leaves: small errors in a
+// won price, a dollar price and the rate, each under FlagPPM, multiply.
+func premiumsAgree(used []Report) bool {
+	var lo, hi [2*nAssets + 1]int64
+	for k, r := range used {
+		var p [2*nAssets + 1]int64
+		for i := range assets {
+			up, err1 := kimchi.KimchiPPM(r.Assets[i].Upbit, r.Assets[i].USD, r.FX)
+			bt, err2 := kimchi.KimchiPPM(r.Assets[i].Bithumb, r.Assets[i].USD, r.FX)
+			if err1 != nil || err2 != nil {
+				return false
+			}
+			p[2*i], p[2*i+1] = up, bt
+		}
+		u, err := kimchi.PremiumPPM(r.USDT*(kimchi.FXScale/kimchi.KRWScale), r.FX)
+		if err != nil {
+			return false
+		}
+		p[2*nAssets] = u
+		for j, v := range p {
+			if k == 0 || v < lo[j] {
+				lo[j] = v
+			}
+			if k == 0 || v > hi[j] {
+				hi[j] = v
+			}
+		}
+	}
+	for j := range lo {
+		if hi[j]-lo[j] > AgreePPM {
+			return false
+		}
+	}
+	return true
+}
+
+func isActive(a address) bool {
+	v := reporters.Get(a.String())
+	return v != nil && v.(*Reporter).Active
+}
+
+// judge runs when a round has ended: in a round with at least three used
 // reports, each key's report is starred or clean against the medians, and a
-// key starred BenchAfter rounds in a row is benched until it sends BenchAfter
-// clean reports in a row.
+// key starred in BenchAfter consecutive rounds is benched until it is clean
+// in BenchAfter consecutive rounds. A round the key missed, or a round too
+// small to judge, breaks the run.
 func judge(rd *Round) {
-	if len(rd.Reports) < 3 {
+	if rd.NUsed < 3 {
 		return
 	}
 	for _, r := range rd.Reports {
@@ -306,6 +360,10 @@ func judge(rd *Round) {
 			continue
 		}
 		k := v.(*Reporter)
+		if k.LastJudged != rd.ID-1 {
+			k.StarRun, k.CleanRun = 0, 0
+		}
+		k.LastJudged = rd.ID
 		if reportStarred(r, rd) {
 			k.StarRun++
 			k.CleanRun = 0

@@ -27,10 +27,11 @@ func heroSVG(rd *Round, live bool, when string) string {
 	b.WriteString(`<text x="28" y="86" font-size="22" font-weight="500" fill="#16181d">Bitcoin costs</text>`)
 	b.WriteString(`<text x="24" y="170" font-size="84" font-weight="700" fill="#d9480f">` + kimchi.FormatPPM(total) + `</text>`)
 	b.WriteString(`<text x="360" y="168" font-size="22" font-weight="500" fill="#16181d">more on Upbit than abroad</text>`)
-	// the bar: the dollar part and the coin part, scaled to the larger of
-	// the total and the sum of the absolute parts so negatives still fit
+	// the bar: the dollar part and the coin part, each as its share of the
+	// sum of their sizes (so negatives still fit), clamped to 1,000% so the
+	// arithmetic cannot overflow on an absurd round
 	const bx, bw = 28, 844
-	ad, ao := abs64(dollar), abs64(own)
+	ad, ao := min64(abs64(dollar), 10_000_000), min64(abs64(own), 10_000_000)
 	span := ad + ao
 	if span <= 0 {
 		span = 1
@@ -104,6 +105,9 @@ func sparkSVG(vals []int64) string {
 }
 
 func abs64(v int64) int64 {
+	if v == -9223372036854775808 {
+		return 9223372036854775807
+	}
 	if v < 0 {
 		return -v
 	}

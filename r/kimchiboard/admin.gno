@@ -107,6 +107,21 @@ func RemoveReporter(cur realm, addr address) {
 		panic("unknown reporter")
 	}
 	v.(*Reporter).Active = false
+	// a queued add or rename of this key must not bring it back later
+	var keep []*Change
+	for _, c := range pending {
+		if !(c.Kind == "add" && c.Addr == addr) {
+			keep = append(keep, c)
+		}
+	}
+	pending = keep
+	// and its report in the round in progress stops counting now
+	if current != nil {
+		recompute(current)
+		if current.Confirmed && current.ID > latestConfirmed {
+			latestConfirmed = current.ID
+		}
+	}
 	chain.Emit("ReporterRemoved", "addr", addr.String())
 }
 
@@ -118,6 +133,14 @@ func SetQuorum(cur realm, n int) int {
 		panic("quorum must be between 1 and 16")
 	}
 	if n >= quorum {
+		// a queued lower quorum must not undo this raise later
+		var keep []*Change
+		for _, c := range pending {
+			if c.Kind != "quorum" {
+				keep = append(keep, c)
+			}
+		}
+		pending = keep
 		quorum = n
 		chain.Emit("QuorumSet", "quorum", strconv.Itoa(n))
 		return 0
