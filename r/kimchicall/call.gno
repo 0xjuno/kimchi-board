@@ -285,6 +285,17 @@ const (
 	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v3"
 )
 
+func label(up bool, venue string) string {
+	v := "Upbit"
+	if venue == "bithumb" {
+		v = "Bithumb"
+	}
+	if up {
+		return "Higher on " + v
+	}
+	return "Lower on " + v
+}
+
 func dir(up bool) string {
 	if up {
 		return "higher"
@@ -300,22 +311,32 @@ func Render(path string) string {
 	}
 	var b strings.Builder
 	b.WriteString("# Kimchi Call\n\n")
-	b.WriteString(ufmt.Sprintf("Will the kimchi premium be higher or lower than in the round that just ended on [Kimchi Board](%s)? A call is judged on the round %d after the current one (rounds are %d minutes), once that round has ended. Every Open and Settle also settles up to %d ended calls, oldest first. Points only, no coins.\n\n",
-		boardLink, Horizon, board.RoundSeconds/60, sweepN))
-	if ppm, round, updated, ok := board.Premium("BTC", "upbit"); ok {
-		t := time.Unix(updated, 0).UTC().Add(9 * time.Hour).Format("15:04")
-		b.WriteString(ufmt.Sprintf("BTC on Upbit as of round %d (%s KST): **%s**.\n\n", round, t, kimchi.FormatPPM(ppm)))
+	now := time.Now().Unix()
+	cur := now / board.RoundSeconds
+	b.WriteString(ufmt.Sprintf("Will the kimchi premium on [Kimchi Board](%s) be higher or lower about half an hour from now? A call starts from the round that just ended and is judged on round %d, once it has ended, so no late report can change either number. Points only, no coins.\n\n",
+		boardLink, cur+Horizon))
+	if ppm, ok := board.PremiumAt("BTC", "upbit", cur-1); ok {
+		end := time.Unix(board.RoundTime(cur+Horizon+1), 0).UTC().Add(9 * time.Hour).Format("15:04")
+		b.WriteString(ufmt.Sprintf("> [!TIP]\n> BTC on Upbit in the round that just ended (%d): **%s**. A call opened now is judged on round %d, which ends at %s KST.\n\n", cur-1, kimchi.FormatPPM(ppm), cur+Horizon, end))
+	} else {
+		b.WriteString("> [!WARNING]\n> The round that just ended has no confirmed premium, so calls are closed until the board confirms a round again.\n\n")
 	}
-	b.WriteString("Open a call (one open call per coin; a win is +1 point, a loss -1):\n\n")
+	b.WriteString("## Make a call\n\nOne open call per coin. A win is +1 point, a loss -1. Each button opens the call in gnoweb's action form, to sign with your wallet.\n\n")
 	for _, sym := range []string{"BTC", "ETH", "XRP", "SOL"} {
-		b.WriteString("- " + sym + ":")
+		b.WriteString("**" + sym + "**  \n")
 		for _, venue := range []string{"upbit", "bithumb"} {
-			b.WriteString(ufmt.Sprintf(" %s [higher](%s$help&func=Open&asset=%s&venue=%s&up=true) or [lower](%s$help&func=Open&asset=%s&venue=%s&up=false);",
-				venue, callLink, sym, venue, callLink, sym, venue))
+			for _, up := range []bool{true, false} {
+				variant := " variant=\"outline\""
+				if venue == "upbit" && up {
+					variant = ""
+				}
+				b.WriteString(ufmt.Sprintf("<gno-button href=\"%s$help&func=Open&asset=%s&venue=%s&up=%t\" label=\"%s\"%s />\n",
+					callLink, sym, venue, up, label(up, venue), variant))
+			}
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\nAnyone can settle an ended call; your own ended calls also settle when you open the next one.\n\n")
+	b.WriteString("Anyone can settle an ended call; your own ended calls also settle when you open the next one.\n\n")
 
 	var open, done []*Call
 	scanned := 0

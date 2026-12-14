@@ -1,0 +1,65 @@
+# reporter-3 runs here, on GitHub's machines, not on the author's machine:
+# its key reads Upbit and Bithumb through the order book middle, the dollar
+# price from Bitstamp and the USD/KRW rate from currency-api. Each run lasts
+# just under six hours and a new one starts every six hours, so the log of
+# every report it sent is public under the Actions tab.
+name: reporter-3
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "rounds to run (10 minutes each)"
+        default: "34"
+
+concurrency:
+  group: reporter-3
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      NET: ${{ vars.KB_NET || 'testnet' }}
+      KB_REALM: ${{ vars.KB_REALM }}
+      GNOKEY: ${{ github.workspace }}/bin/gnokey
+      GNOHOME: ${{ github.workspace }}/gnohome
+      KB_PW_FILE: ${{ github.workspace }}/pw.txt
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: gnokey v1.8.1 from the gno release
+        run: |
+          mkdir -p bin
+          curl -sSfL -o bin/gnokey https://github.com/gnolang/gno/releases/download/v1.8.1/gnokey_linux_amd64
+          chmod +x bin/gnokey
+          bin/gnokey --help > /dev/null 2>&1 || true
+      - name: import the reporter-3 key
+        env:
+          ARMOR: ${{ secrets.KB_REP3_ARMOR }}
+          PW: ${{ secrets.KB_REP3_PW }}
+        run: |
+          umask 077
+          PW=$(printf '%s' "$PW" | tr -d '\r\n')
+          printf '%s\n' "$PW" > "$KB_PW_FILE"
+          printf '%s\n' "$ARMOR" > armor.txt
+          # import asks for the armor password, then a new password twice
+          printf '%s\n%s\n%s\n' "$PW" "$PW" "$PW" | bin/gnokey import -home "$GNOHOME" -armor-path armor.txt -name kbrep3 -insecure-password-stdin
+          rm -f armor.txt
+          bin/gnokey list -home "$GNOHOME" | sed 's/pub: .*//'
+      - name: report every round
+        run: |
+          wc -l < "evidence/reports-$NET.jsonl" > start_lines.txt 2>/dev/null || echo 0 > start_lines.txt
+          python3 reporter/loop.py --net "$NET" --keys kbrep3 --rounds "${{ github.event.inputs.rounds || '34' }}"
+      - name: reports sent in this run
+        if: always()
+        run: |
+          test -f "evidence/reports-$NET.jsonl" && tail -n +$(( $(cat start_lines.txt) + 1 )) "evidence/reports-$NET.jsonl" | python3 -c "import sys,json; [print(json.dumps({k: r.get(k) for k in ('at','key','ok','round','height','tx','error')})) for r in map(json.loads, sys.stdin)]" || echo "no reports"

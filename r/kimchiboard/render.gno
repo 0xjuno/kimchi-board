@@ -71,9 +71,7 @@ func confirmedSeries(max int) []*Round {
 func renderHome() string {
 	var b strings.Builder
 	b.WriteString("# Kimchi Board\n\n")
-	b.WriteString("How much more a coin costs in Korean won on Upbit and Bithumb than abroad in dollars. ")
-	b.WriteString(ufmt.Sprintf("%d reporter keys, each with its own price sources (all run by the author for now), report once per %d-minute round; this realm takes the median of each field and confirms a round once %d keys have reported in it. A confirmed round can still change until it ends.\n\n",
-		activeCount(), RoundSeconds/60, quorum))
+	b.WriteString("How much more Bitcoin, Ether, XRP and Solana cost in Korean won than abroad, split into the dollar and the coin, written on gno.land every 10 minutes by reporter keys that check each other.\n\n")
 
 	series := confirmedSeries(sparkLen)
 	if len(series) == 0 {
@@ -82,49 +80,69 @@ func renderHome() string {
 		return b.String()
 	}
 	rd := series[len(series)-1]
-	if age := time.Now().Unix() - rd.Updated; age > 2*RoundSeconds {
-		b.WriteString(ufmt.Sprintf("> Reports have stopped: the newest confirmed round is from %s, %d minutes ago. The numbers below are from then.\n\n", stamp(rd.Updated), age/60))
+	age := time.Now().Unix() - rd.Updated
+	live := age <= 2*RoundSeconds
+	if !live {
+		b.WriteString(ufmt.Sprintf("> [!WARNING]\n> Reports have stopped: the newest confirmed round is from %s, %d minutes ago. The numbers below are from then.\n\n", stamp(rd.Updated), age/60))
 	}
-	b.WriteString(ufmt.Sprintf("**Round %d**, %d reports, last report %s. [Raw reports](%s:round/%d)\n\n",
-		rd.ID, rd.NReports, stamp(rd.Updated), realmLink, rd.ID))
+	kst := time.Unix(rd.Updated, 0).UTC().Add(9 * time.Hour).Format("15:04")
+	b.WriteString(heroSVG(rd, live, ufmt.Sprintf("round %d, %s KST, %d of %d reports used", rd.ID, kst, rd.NUsed, rd.NReports)) + "\n\n")
 
-	b.WriteString(ufmt.Sprintf("USD/KRW rate **%s**, USDT on Upbit **%s** won. The dollar premium, USDT against the rate, is **%s**.\n\n",
-		kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2),
-		kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2),
-		kimchi.FormatPPM(rd.USDTPPM)))
-	b.WriteString("| Coin | Upbit (KRW) | Abroad (USD) | Upbit premium | coin's own part | Bithumb premium | trend |\n")
-	b.WriteString("|---|--:|--:|--:|--:|--:|---|\n")
+	// one card per coin
+	b.WriteString("<gno-columns>\n\n")
 	for i, sym := range assets {
+		if i > 0 {
+			b.WriteString("<gno-columns-sep>\n\n")
+		}
 		m := rd.Med[i]
 		var hist []int64
 		for _, s := range series {
 			hist = append(hist, s.UpbitPPM[i])
 		}
 		own, _ := coinPremium(rd, i, VenueUpbit)
-		b.WriteString(ufmt.Sprintf("| [%s](%s:asset/%s) | %s | %s | **%s** | %s | %s | %s |\n",
-			sym, realmLink, sym,
+		b.WriteString("<gno-frame>\n\n")
+		b.WriteString(ufmt.Sprintf("### [%s](%s:asset/%s)\n\n", sym, realmLink, sym))
+		b.WriteString(cardSVG(rd.UpbitPPM[i], hist) + "\n\n")
+		b.WriteString(ufmt.Sprintf("coin's own **%s**  \nBithumb %s\n\n", kimchi.FormatPPM(own), kimchi.FormatPPM(rd.BithumbPPM[i])))
+		b.WriteString(ufmt.Sprintf("%s won, $%s\n\n",
 			kimchi.FormatFixed(m.Upbit, kimchi.KRWScale, krwDecimals(m.Upbit)),
-			kimchi.FormatFixed(m.USD, kimchi.USDScale, usdDecimals(m.USD)),
-			kimchi.FormatPPM(rd.UpbitPPM[i]),
-			kimchi.FormatPPM(own),
-			kimchi.FormatPPM(rd.BithumbPPM[i]),
-			kimchi.Sparkline(hist)))
+			kimchi.FormatFixed(m.USD, kimchi.USDScale, usdDecimals(m.USD))))
+		b.WriteString("</gno-frame>\n\n")
 	}
-	b.WriteString("\n")
-	b.WriteString("Premium = won price / (dollar price x USD/KRW rate) - 1. The coin's own part prices the dollar at USDT on Upbit instead of the rate, so it leaves out the dollar premium. All of it is computed in integers from the round medians.\n\n")
+	b.WriteString("</gno-columns>\n\n")
+	b.WriteString(ufmt.Sprintf("Round [%d](%s:round/%d), last report %s. USD/KRW %s (median of three sources), USDT on Upbit %s won. A round in progress can still change until it ends.\n\n",
+		rd.ID, realmLink, rd.ID, stamp(rd.Updated),
+		kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2), kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2)))
+
 	if c := chartSVG(series); c != "" {
+		b.WriteString(ufmt.Sprintf("## Last %d rounds\n\n", len(series)))
 		b.WriteString(c + "\n\n")
-		b.WriteString(ufmt.Sprintf("Upbit premium of each coin and the dollar premium (dashed) over the last %d confirmed rounds.\n\n", len(series)))
+		b.WriteString("Upbit premium of each coin, and the dollar premium (USDT against the rate) dashed. The gap between a coin's line and the dashed line is the coin's own part.\n\n")
 	}
+	b.WriteString("Premium = won price / (dollar price x USD/KRW rate) - 1. The coin's own part prices the dollar at USDT on Upbit instead of the rate. Everything is computed in integers from the round medians.\n\n")
+
+	b.WriteString("## Why you can check it\n\n")
+	b.WriteString("<gno-columns>\n\n<gno-frame>\n\n")
+	b.WriteString(ufmt.Sprintf("### %d keys, their own sources\n\nEach key has its own dollar price, its own USD/KRW rate, and its own way of reading Upbit and Bithumb (ticker, trade list, order book). Every value each key sent is on the round page.\n\n", activeCount()))
+	b.WriteString("</gno-frame>\n\n<gno-columns-sep>\n\n<gno-frame>\n\n")
+	b.WriteString(ufmt.Sprintf("### Median, then bench\n\nEach field is the median. With two reports they must agree within 2%%, or the round waits for a third. A key starred %d rounds in a row is benched until it is right %d rounds in a row.\n\n", BenchAfter, BenchAfter))
+	b.WriteString("</gno-frame>\n\n<gno-columns-sep>\n\n<gno-frame>\n\n")
+	b.WriteString(ufmt.Sprintf("### Admin in the open\n\nAdding a key or lowering the quorum waits %d minutes in a public queue. The admin key moves in two steps. Quorum now: %d.\n\n", ChangeDelay/60, quorum))
+	b.WriteString("</gno-frame>\n\n</gno-columns>\n\n")
+	b.WriteString(`<gno-button href="` + realmLink + `:reporters" label="Reporters and queue" />` + "\n")
+	b.WriteString(`<gno-button href="` + realmLink + `:round/` + strconv.FormatInt(rd.ID, 10) + `" label="Raw reports of this round" variant="outline" />` + "\n")
+	b.WriteString(`<gno-button href="` + callLink + `" label="Play Kimchi Call" variant="outline" />` + "\n\n")
 
 	b.WriteString("## Use it from your realm\n\n")
 	b.WriteString("```go\nimport board \"gno.land" + realmLink + "\"\n\n")
-	b.WriteString("ppm, round, updated, ok := board.Premium(\"BTC\", \"upbit\") // 10_000 ppm = 1%\n```\n\n")
-	b.WriteString("Only confirmed rounds' prices and premiums are readable. The math lives in the pure package [kimchi](" + pkgLink + ") (median, premium, freshness, formatting). ")
-	b.WriteString("[Kimchi Call](" + callLink + ") is a small game that settles on these rounds.\n\n")
-	b.WriteString("[Reporters](" + realmLink + ":reporters)")
-	for _, sym := range assets {
-		b.WriteString(" | [" + sym + " history](" + realmLink + ":asset/" + sym + ")")
+	b.WriteString("// the newest confirmed round that has ended, so no later report can change it\n")
+	b.WriteString("ppm, round, updated, ok := board.FinalPremium(\"BTC\", \"upbit\") // 10_000 ppm = 1%\n```\n\n")
+	b.WriteString("Only confirmed rounds are readable, as plain values. The math lives in the pure package [kimchi](" + pkgLink + "). [Kimchi Call](" + callLink + ") is the first realm that reads the board.\n\n")
+	for k, sym := range assets {
+		if k > 0 {
+			b.WriteString(" | ")
+		}
+		b.WriteString("[" + sym + " history](" + realmLink + ":asset/" + sym + ")")
 	}
 	b.WriteString("\n")
 	return b.String()
@@ -158,19 +176,18 @@ func renderAsset(sym string) string {
 		b.WriteString("No confirmed round yet.\n")
 		return b.String()
 	}
-	var up, bt []int64
+	var up []int64
 	for _, s := range series {
 		up = append(up, s.UpbitPPM[i])
-		bt = append(bt, s.BithumbPPM[i])
 	}
-	b.WriteString("Upbit   " + kimchi.Sparkline(up) + "\n\n")
-	b.WriteString("Bithumb " + kimchi.Sparkline(bt) + "\n\n")
-	b.WriteString("| Round | Time | Reports | Upbit premium | Bithumb premium | USDT premium |\n|---|---|--:|--:|--:|--:|\n")
+	b.WriteString(ufmt.Sprintf("Newest %d confirmed rounds, Upbit premium:\n\n", len(series)))
+	b.WriteString(sparkSVG(up) + "\n\n")
+	b.WriteString("| Round | KST | Upbit | Bithumb | Dollar | Reports |\n|---|---|--:|--:|--:|--:|\n")
 	for k := len(series) - 1; k >= 0; k-- {
 		s := series[k]
-		b.WriteString(ufmt.Sprintf("| [%d](%s:round/%d) | %s | %d | %s | %s | %s |\n",
-			s.ID, realmLink, s.ID, stamp(s.Updated), s.NReports,
-			kimchi.FormatPPM(s.UpbitPPM[i]), kimchi.FormatPPM(s.BithumbPPM[i]), kimchi.FormatPPM(s.USDTPPM)))
+		b.WriteString(ufmt.Sprintf("| [%d](%s:round/%d) | %s | **%s** | %s | %s | %d |\n",
+			s.ID, realmLink, s.ID, time.Unix(s.Updated, 0).UTC().Add(9*time.Hour).Format("01-02 15:04"),
+			kimchi.FormatPPM(s.UpbitPPM[i]), kimchi.FormatPPM(s.BithumbPPM[i]), kimchi.FormatPPM(s.USDTPPM), s.NReports))
 	}
 	b.WriteString("\n[Back to the board](" + realmLink + ")\n")
 	return b.String()
@@ -186,11 +203,21 @@ func renderRound(id int64) string {
 	if rd.Confirmed {
 		state = "confirmed"
 	}
-	b.WriteString(ufmt.Sprintf("# Round %d\n\nStarts %s. %d reports, %s.\n\n", rd.ID, stamp(RoundTime(rd.ID)), rd.NReports, state))
+	b.WriteString(ufmt.Sprintf("# Round %d\n\nStarts %s. %d reports, %d used, %s.\n\n", rd.ID, stamp(RoundTime(rd.ID)), rd.NReports, rd.NUsed, state))
 	if rd.Reports == nil {
 		b.WriteString(ufmt.Sprintf("Raw reports are kept for the newest %d rounds; this round keeps its medians and premiums.\n\n", RawRounds))
 	} else {
-		b.WriteString(ufmt.Sprintf("Every value each key sent, and the median the board uses. A star marks a value more than %s from the median; it still counts, and with three reports the median ignores it.\n\n",
+		for _, r := range rd.Reports {
+			if !r.Excluded {
+				continue
+			}
+			name := r.Reporter.String()
+			if rv := reporters.Get(name); rv != nil {
+				name = rv.(*Reporter).Name
+			}
+			b.WriteString(ufmt.Sprintf("> [!NOTE]\n> %s is benched: its reports were starred in %d finished rounds in a row, so this report is shown but left out of the medians and the quorum.\n\n", name, BenchAfter))
+		}
+		b.WriteString(ufmt.Sprintf("Every value each key sent, and the median the board uses. A star marks a value more than %s from the median.\n\n",
 			strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+")))
 	}
 	// one row per field, one column per report, the median last
@@ -296,7 +323,7 @@ func renderReporters() string {
 		}
 	}
 	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the finished rounds that still keep their raw reports (up to the newest %d), leaving out rounds with a single report.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
-	b.WriteString("| Name | Address | Sources | Reports | Starred | Last round | State |\n|---|---|---|--:|--:|--:|---|\n")
+	b.WriteString("| Key | Sources | Reports | Starred | State |\n|---|---|--:|--:|---|\n")
 	reporters.Iterate("", "", func(k string, v any) bool {
 		r := v.(*Reporter)
 		state := "active"
@@ -306,7 +333,8 @@ func renderReporters() string {
 		case r.Benched:
 			state = "benched"
 		}
-		b.WriteString(ufmt.Sprintf("| %s | %s | %s | %d | %d of %d | %d | %s |\n", r.Name, r.Addr.String(), r.Sources, r.Reports, starred[k], kept[k], r.LastRound, state))
+		addr := r.Addr.String()
+		b.WriteString(ufmt.Sprintf("| **%s** [%s..%s](/u/%s) | %s | %d | %d of %d | %s |\n", r.Name, addr[:8], addr[len(addr)-4:], addr, r.Sources, r.Reports, starred[k], kept[k], state))
 		return false
 	})
 	b.WriteString(ufmt.Sprintf("\nA key starred in %d finished rounds in a row (rounds with three or more reports) is benched: still shown, left out of the medians, back after %d clean rounds in a row.\n", BenchAfter, BenchAfter))
