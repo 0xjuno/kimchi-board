@@ -13,17 +13,17 @@ import (
 // raw reports into their original payload lines in raw, kept while the round
 // is among the newest RawRounds. A *Round for a past round is a decoded view.
 
-const summaryFields = 6 + 5*nAssets
+const summaryFields = 7 + 5*nAssets
 
 // encodeSummary writes the round's medians and premiums as comma-separated
-// integers: NReports, Updated, FX, USDT, USDTPPM, Confirmed, then for each
-// coin Upbit, Bithumb, USD, UpbitPPM, BithumbPPM.
+// integers: NReports, Updated, FX, USDT, USDTPPM, Confirmed, NUsed, then for
+// each coin Upbit, Bithumb, USD, UpbitPPM, BithumbPPM.
 func encodeSummary(rd *Round) string {
 	conf := int64(0)
 	if rd.Confirmed {
 		conf = 1
 	}
-	v := []int64{int64(rd.NReports), rd.Updated, rd.FX, rd.USDT, rd.USDTPPM, conf}
+	v := []int64{int64(rd.NReports), rd.Updated, rd.FX, rd.USDT, rd.USDTPPM, conf, int64(rd.NUsed)}
 	for i := range assets {
 		m := rd.Med[i]
 		v = append(v, m.Upbit, m.Bithumb, m.USD, rd.UpbitPPM[i], rd.BithumbPPM[i])
@@ -48,20 +48,25 @@ func decodeSummary(id int64, s string) *Round {
 		}
 		v[i] = n
 	}
-	rd := &Round{ID: id, NReports: int(v[0]), Updated: v[1], FX: v[2], USDT: v[3], USDTPPM: v[4], Confirmed: v[5] == 1}
+	rd := &Round{ID: id, NReports: int(v[0]), Updated: v[1], FX: v[2], USDT: v[3], USDTPPM: v[4], Confirmed: v[5] == 1, NUsed: int(v[6])}
 	for i := range assets {
-		b := 6 + 5*i
+		b := 7 + 5*i
 		rd.Med[i] = Obs{Upbit: v[b], Bithumb: v[b+1], USD: v[b+2]}
 		rd.UpbitPPM[i], rd.BithumbPPM[i] = v[b+3], v[b+4]
 	}
 	return rd
 }
 
-// encodeRaw keeps each report as "address|included|payload", one per line.
+// encodeRaw keeps each report as "address|included|flag|payload", one per
+// line; flag is "x" when the report was left out of the medians.
 func encodeRaw(reports []Report) string {
 	lines := make([]string, len(reports))
 	for i, r := range reports {
-		lines[i] = r.Reporter.String() + "|" + strconv.FormatInt(r.IncludedAt, 10) + "|" + r.Payload
+		flag := "-"
+		if r.Excluded {
+			flag = "x"
+		}
+		lines[i] = r.Reporter.String() + "|" + strconv.FormatInt(r.IncludedAt, 10) + "|" + flag + "|" + r.Payload
 	}
 	return strings.Join(lines, "\n")
 }
@@ -69,17 +74,18 @@ func encodeRaw(reports []Report) string {
 func decodeRaw(s string) []Report {
 	var out []Report
 	for _, line := range strings.Split(s, "\n") {
-		f := strings.SplitN(line, "|", 3)
-		if len(f) != 3 {
+		f := strings.SplitN(line, "|", 4)
+		if len(f) != 4 {
 			continue
 		}
-		r, err := parsePayload(f[2])
+		r, err := parsePayload(f[3])
 		if err != "" {
 			continue
 		}
 		r.Reporter = address(f[0])
 		r.IncludedAt, _ = strconv.ParseInt(f[1], 10, 64)
-		r.Payload = f[2]
+		r.Excluded = f[2] == "x"
+		r.Payload = f[3]
 		out = append(out, r)
 	}
 	return out

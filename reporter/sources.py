@@ -43,6 +43,52 @@ def bithumb_krw(symbols):
     return {r["market"][4:]: scaled(r["trade_price"], KRW_SCALE) for r in rows}
 
 
+def _mid(units):
+    """Middle of the best bid and ask, in won (Decimal)."""
+    u = units[0]
+    return (Decimal(str(u["bid_price"])) + Decimal(str(u["ask_price"]))) / 2
+
+
+def upbit_krw_trades(symbols):
+    """Newest trade on Upbit, read from the trade list (/v1/trades/ticks)."""
+    out = {}
+    for s in symbols:
+        rows = get("https://api.upbit.com/v1/trades/ticks?market=KRW-%s&count=1" % s)
+        out[s] = scaled(rows[0]["trade_price"], KRW_SCALE)
+    return out
+
+
+def bithumb_krw_trades(symbols):
+    """Newest trade on Bithumb, read from the trade list (/v1/trades/ticks)."""
+    out = {}
+    for s in symbols:
+        rows = get("https://api.bithumb.com/v1/trades/ticks?market=KRW-%s&count=1" % s)
+        out[s] = scaled(rows[0]["trade_price"], KRW_SCALE)
+    return out
+
+
+def upbit_krw_book(symbols):
+    """Middle of Upbit's best bid and ask (/v1/orderbook)."""
+    rows = get("https://api.upbit.com/v1/orderbook?markets=" + ",".join("KRW-" + s for s in symbols))
+    return {r["market"][4:]: scaled(_mid(r["orderbook_units"]), KRW_SCALE) for r in rows}
+
+
+def bithumb_krw_book(symbols):
+    """Middle of Bithumb's best bid and ask (/v1/orderbook)."""
+    rows = get("https://api.bithumb.com/v1/orderbook?markets=" + ",".join("KRW-" + s for s in symbols))
+    return {r["market"][4:]: scaled(_mid(r["orderbook_units"]), KRW_SCALE) for r in rows}
+
+
+# Each reporter key reads the Korean venues through its own route: the
+# ticker, the trade list, or the middle of the order book. They are the same
+# exchanges (the venues being measured) read three different ways.
+WON_ROUTES = {
+    "ticker": (upbit_krw, bithumb_krw),
+    "trades": (upbit_krw_trades, bithumb_krw_trades),
+    "book": (upbit_krw_book, bithumb_krw_book),
+}
+
+
 # --- dollar prices abroad -------------------------------------------------
 
 def coinbase_usd(symbols):
@@ -105,8 +151,9 @@ FX_SOURCES = {"frankfurter": fx_frankfurter, "open-er": fx_open_er, "currency-ap
 
 if __name__ == "__main__":
     # probe every source once and print what it returns
-    print("upbit", upbit_krw(ASSETS + ["USDT"]))
-    print("bithumb", bithumb_krw(ASSETS))
+    for name, (up, bt) in WON_ROUTES.items():
+        print("upbit", name, up(ASSETS + ["USDT"]))
+        print("bithumb", name, bt(ASSETS))
     for name, f in USD_SOURCES.items():
         print(name, f(ASSETS))
     for name, f in FX_SOURCES.items():

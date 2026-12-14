@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
+	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v3"
 	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v2"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v3"
 	sparkLen  = 36
 	listLen   = 48
 )
@@ -82,6 +82,9 @@ func renderHome() string {
 		return b.String()
 	}
 	rd := series[len(series)-1]
+	if age := time.Now().Unix() - rd.Updated; age > 2*RoundSeconds {
+		b.WriteString(ufmt.Sprintf("> Reports have stopped: the newest confirmed round is from %s, %d minutes ago. The numbers below are from then.\n\n", stamp(rd.Updated), age/60))
+	}
 	b.WriteString(ufmt.Sprintf("**Round %d**, %d reports, last report %s. [Raw reports](%s:round/%d)\n\n",
 		rd.ID, rd.NReports, stamp(rd.Updated), realmLink, rd.ID))
 
@@ -197,6 +200,9 @@ func renderRound(id int64) string {
 		if rv := reporters.Get(r.Reporter.String()); rv != nil {
 			name = rv.(*Reporter).Name
 		}
+		if r.Excluded {
+			name += " (benched, left out)"
+		}
 		b.WriteString(" " + name + " |")
 	}
 	b.WriteString(" **median** |\n|---|")
@@ -290,12 +296,34 @@ func renderReporters() string {
 		}
 	}
 	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the finished rounds that still keep their raw reports (up to the newest %d), leaving out rounds with a single report.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
-	b.WriteString("| Name | Address | Sources | Reports | Starred | Last round | Active |\n|---|---|---|--:|--:|--:|---|\n")
+	b.WriteString("| Name | Address | Sources | Reports | Starred | Last round | State |\n|---|---|---|--:|--:|--:|---|\n")
 	reporters.Iterate("", "", func(k string, v any) bool {
 		r := v.(*Reporter)
-		b.WriteString(ufmt.Sprintf("| %s | %s | %s | %d | %d of %d | %d | %t |\n", r.Name, r.Addr.String(), r.Sources, r.Reports, starred[k], kept[k], r.LastRound, r.Active))
+		state := "active"
+		switch {
+		case !r.Active:
+			state = "removed"
+		case r.Benched:
+			state = "benched"
+		}
+		b.WriteString(ufmt.Sprintf("| %s | %s | %s | %d | %d of %d | %d | %s |\n", r.Name, r.Addr.String(), r.Sources, r.Reports, starred[k], kept[k], r.LastRound, state))
 		return false
 	})
+	b.WriteString(ufmt.Sprintf("\nA key starred in %d finished rounds in a row (rounds with three or more reports) is benched: still shown, left out of the medians, back after %d clean rounds in a row.\n", BenchAfter, BenchAfter))
+	b.WriteString("\n## Admin\n\n")
+	b.WriteString(ufmt.Sprintf("Admin %s. Adding a reporter or lowering the quorum waits %d minutes in this public queue; anyone can apply a change once it is due (ApplyChanges). Removing a reporter or raising the quorum applies at once.\n\n", admin.String(), ChangeDelay/60))
+	if len(pending) == 0 {
+		b.WriteString("Queued changes: none.\n")
+	} else {
+		b.WriteString("Queued changes:\n\n")
+		for _, c := range pending {
+			what := "quorum to " + strconv.Itoa(c.N)
+			if c.Kind == "add" {
+				what = "add or update reporter " + c.Name + " " + c.Addr.String() + " (" + c.Sources + ")"
+			}
+			b.WriteString(ufmt.Sprintf("- %d: %s, due %s\n", c.ID, what, stamp(c.Due)))
+		}
+	}
 	b.WriteString("\n[Back to the board](" + realmLink + ")\n")
 	return b.String()
 }

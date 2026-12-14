@@ -17,7 +17,7 @@ import (
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/ufmt/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v3"
 )
 
 const (
@@ -108,6 +108,12 @@ func Open(cur realm, asset, venue string, up bool) int {
 	}
 	if !unsafe.OriginSend().IsZero() {
 		panic("Kimchi Call takes no coins; send none")
+	}
+	if venue != board.VenueUpbit && venue != board.VenueBithumb {
+		panic("venue must be upbit or bithumb")
+	}
+	if !strings.Contains(","+board.Assets()+",", ","+asset+",") {
+		panic("unknown coin " + asset + "; tracked: " + board.Assets())
 	}
 	who := cur.Previous().Address()
 	now := time.Now().Unix()
@@ -228,13 +234,8 @@ func resolve(c *Call, p *Player) {
 		}
 	}
 	p.OpenIDs = keep
-	var rest []int
-	for _, id := range queue {
-		if id != c.ID {
-			rest = append(rest, id)
-		}
-	}
-	queue = rest
+	// the call stays in queue; sweep drops settled calls when they reach
+	// the front, so settling never walks the whole queue
 	if c.State == "won" || c.State == "lost" {
 		bumpTop(p)
 	}
@@ -280,8 +281,8 @@ func State(id int) string {
 }
 
 const (
-	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v2"
+	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v3"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v3"
 )
 
 func dir(up bool) string {

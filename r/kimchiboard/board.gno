@@ -18,9 +18,6 @@ import (
 	"gno.land/p/nt/avl/v0"
 )
 
-// admin is the key that deployed this realm. It manages the reporter set.
-const admin address = "g1prz2qtaxepassstanjpefj6udlwd4tzthealkc"
-
 const (
 	// RoundSeconds is the length of a round. A round's id is block time
 	// divided by RoundSeconds, so every report lands in the round of the
@@ -30,8 +27,16 @@ const (
 	// block time. Older or future-dated observations are refused.
 	MaxSkewSeconds int64 = 120
 	// FlagPPM marks a reported value that is this far from the round
-	// median (20_000 ppm = 2%). Flags are shown, the value still counts.
+	// median (20_000 ppm = 2%) with a star. A starred value still counts,
+	// unless its key is benched (BenchAfter).
 	FlagPPM int64 = 20_000
+	// BenchAfter is how many finished rounds in a row a key's report may be
+	// starred before the key is benched: its reports are still recorded and
+	// shown, but left out of the medians and the quorum. A benched key comes
+	// back after BenchAfter clean reports in a row. Only rounds with at least
+	// three reports count, because with two reports a star cannot tell which
+	// one is off.
+	BenchAfter = 3
 	// RawRounds is how many of the newest finished rounds (besides the round
 	// in progress) keep every raw report for the round page. Older rounds keep
 	// medians and premiums only, which cuts the storage deposit a round locks.
@@ -72,6 +77,7 @@ type Report struct {
 	USDT       int64        // USDT price on Upbit in won (KRWScale)
 	Assets     [nAssets]Obs // aligned with assets
 	Payload    string       // the payload as sent, which is what storage keeps
+	Excluded   bool         // its key was benched, so the medians leave it out
 }
 
 // Round is the decoded view of one round (storage is in store.gno): its
@@ -80,7 +86,8 @@ type Report struct {
 type Round struct {
 	ID         int64
 	Reports    []Report // nil once the round is older than RawRounds
-	NReports   int
+	NReports   int      // every report, benched keys included
+	NUsed      int      // reports the medians use
 	FX         int64
 	USDT       int64
 	Med        [nAssets]Obs   // median prices
@@ -99,6 +106,10 @@ type Reporter struct {
 	Reports   int
 	LastRound int64
 	Active    bool
+	Benched   bool
+	StarRun   int // finished rounds in a row with a starred report
+	CleanRun  int // finished rounds in a row with a clean report
+	Benches   int // times this key was benched
 }
 
 var (
@@ -129,63 +140,6 @@ func assetIndex(sym string) int {
 	return -1
 }
 
-func mustAdmin(cur realm) {
-	if !cur.IsCurrent() {
-		panic("spoofed realm")
-	}
-	if cur.Previous().Address() != admin {
-		panic("only the admin can do this")
-	}
-}
-
-// AddReporter registers a reporting key, or re-activates and renames it.
-func AddReporter(cur realm, addr address, name, sources string) {
-	mustAdmin(cur)
-	if !addr.IsValid() {
-		panic("invalid address")
-	}
-	if len(name) == 0 || len(name) > 32 || len(sources) > 120 {
-		panic("name must be 1 to 32 bytes, sources at most 120")
-	}
-	if v := reporters.Get(addr.String()); v != nil {
-		r := v.(*Reporter)
-		r.Name, r.Sources, r.Active = name, sources, true
-		return
-	}
-	reporters.Set(addr.String(), &Reporter{Addr: addr, Name: name, Sources: sources, Active: true})
-	chain.Emit("ReporterAdded", "addr", addr.String(), "name", name)
-}
-
-// RemoveReporter deactivates a reporting key. Its past reports stay.
-func RemoveReporter(cur realm, addr address) {
-	mustAdmin(cur)
-	v := reporters.Get(addr.String())
-	if v == nil {
-		panic("unknown reporter")
-	}
-	v.(*Reporter).Active = false
-	chain.Emit("ReporterRemoved", "addr", addr.String())
-}
-
-// SetQuorum sets how many reports confirm a round.
-func SetQuorum(cur realm, n int) {
-	mustAdmin(cur)
-	if n < 1 || n > 16 {
-		panic("quorum must be between 1 and 16")
-	}
-	quorum = n
-}
-
-// SetKeepRounds sets how many rounds the history keeps, between RawRounds
-// and MaxKeepRounds. A smaller number takes effect as new rounds start.
-func SetKeepRounds(cur realm, n int) {
-	mustAdmin(cur)
-	if n < RawRounds || n > MaxKeepRounds {
-		panic("keep rounds must be between " + strconv.Itoa(RawRounds) + " and " + strconv.Itoa(MaxKeepRounds))
-	}
-	keepRounds = n
-}
-
 // Submit records the caller's report for the current round and returns the
 // round id. payload lists every asset, for example:
 //
@@ -202,6 +156,8 @@ func Submit(cur realm, payload string) int64 {
 		panic("reports must come straight from a reporter key")
 	}
 	caller := cur.Previous().Address()
+	now := time.Now().Unix()
+	applyDue(now)
 	v := reporters.Get(caller.String())
 	if v == nil || !v.(*Reporter).Active {
 		panic("caller is not an active reporter")
@@ -212,13 +168,13 @@ func Submit(cur realm, payload string) int64 {
 	if err != "" {
 		panic("bad payload: " + err)
 	}
-	now := time.Now().Unix()
 	if !kimchi.Fresh(r.ObservedAt, now, MaxSkewSeconds) {
 		panic("observation is more than " + strconv.FormatInt(MaxSkewSeconds, 10) + "s away from block time")
 	}
 	r.Reporter = caller
 	r.IncludedAt = now
 	r.Payload = payload
+	r.Excluded = rep.Benched
 
 	id := now / RoundSeconds
 	rd := getOrCreateRound(id)
@@ -241,6 +197,7 @@ func Submit(cur realm, payload string) int64 {
 		"round", strconv.FormatInt(id, 10),
 		"reporter", caller.String(),
 		"reports", strconv.Itoa(rd.NReports),
+		"used", strconv.Itoa(rd.NUsed),
 		"confirmed", strconv.FormatBool(rd.Confirmed),
 		"btc_upbit_ppm", strconv.FormatInt(rd.UpbitPPM[0], 10),
 	)
@@ -252,6 +209,7 @@ func getOrCreateRound(id int64) *Round {
 		return current
 	}
 	if current != nil {
+		judge(current)
 		fold(current)
 	}
 	current = &Round{ID: id}
@@ -270,13 +228,27 @@ func getOrCreateRound(id int64) *Round {
 	return rd
 }
 
-// recompute takes the median of every field across the round's reports and
-// derives the premiums from the medians.
+// recompute takes the median of every field across the round's reports
+// from keys that are not benched, and derives the premiums from the medians.
+// The round is confirmed once those reports reach the quorum and, while
+// there are fewer than three, agree: with two reports the median is their
+// midpoint, so a value more than FlagPPM from it waits for a third report
+// to settle which one is off. Once confirmed, a round stays confirmed.
 func recompute(rd *Round) {
-	n := len(rd.Reports)
+	var used []Report
+	for _, r := range rd.Reports {
+		if !r.Excluded {
+			used = append(used, r)
+		}
+	}
+	rd.NUsed = len(used)
+	if len(used) == 0 {
+		used = rd.Reports // shown, never confirmed
+	}
+	n := len(used)
 	col := make([]int64, n)
 	pick := func(f func(r Report) int64) int64 {
-		for i, r := range rd.Reports {
+		for i, r := range used {
 			col[i] = f(r)
 		}
 		m, _ := kimchi.Median(col)
@@ -307,9 +279,50 @@ func recompute(rd *Round) {
 		panic("usdt premium: " + err.Error())
 	}
 	rd.USDTPPM = usdt
-	// once confirmed a round stays confirmed, also if the admin raises the
-	// quorum later, so LatestRound never points at an unconfirmed round
-	rd.Confirmed = rd.Confirmed || n >= quorum
+	if rd.Confirmed || rd.NUsed < quorum {
+		return
+	}
+	if rd.NUsed < 3 {
+		for _, r := range used {
+			if reportStarred(r, rd) {
+				return // the two disagree: wait for a third report
+			}
+		}
+	}
+	rd.Confirmed = true
+}
+
+// judge runs when a round has ended: in a round with at least three
+// reports, each key's report is starred or clean against the medians, and a
+// key starred BenchAfter rounds in a row is benched until it sends BenchAfter
+// clean reports in a row.
+func judge(rd *Round) {
+	if len(rd.Reports) < 3 {
+		return
+	}
+	for _, r := range rd.Reports {
+		v := reporters.Get(r.Reporter.String())
+		if v == nil {
+			continue
+		}
+		k := v.(*Reporter)
+		if reportStarred(r, rd) {
+			k.StarRun++
+			k.CleanRun = 0
+			if !k.Benched && k.StarRun >= BenchAfter {
+				k.Benched = true
+				k.Benches++
+				chain.Emit("ReporterBenched", "addr", k.Addr.String(), "round", strconv.FormatInt(rd.ID, 10))
+			}
+		} else {
+			k.CleanRun++
+			k.StarRun = 0
+			if k.Benched && k.CleanRun >= BenchAfter {
+				k.Benched = false
+				chain.Emit("ReporterRestored", "addr", k.Addr.String(), "round", strconv.FormatInt(rd.ID, 10))
+			}
+		}
+	}
 }
 
 // parsePayload reads a report. It returns an error string instead of

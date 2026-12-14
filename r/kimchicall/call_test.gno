@@ -9,7 +9,7 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v3"
 )
 
 const admin address = "g1prz2qtaxepassstanjpefj6udlwd4tzthealkc"
@@ -46,6 +46,8 @@ func TestCallLifecycle(cur realm, t *testing.T) {
 	// nothing confirmed yet: no call can be opened
 	testing.SetRealm(testing.NewUserRealm(alice))
 	uassert.AbortsContains(t, cur, "no confirmed premium", func() { Open(cross(cur), "BTC", "upbit", true) })
+	uassert.AbortsContains(t, cur, "venue must be upbit or bithumb", func() { Open(cross(cur), "BTC", "binance", true) })
+	uassert.AbortsContains(t, cur, "unknown coin DOGE", func() { Open(cross(cur), "DOGE", "upbit", true) })
 
 	testing.SetRealm(testing.NewUserRealm(admin))
 	board.AddReporter(cross(cur), rep1, "rep1", "test")

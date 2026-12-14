@@ -166,12 +166,54 @@ func TestRemovedReporterCannotReport(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, "caller is not an active reporter", func() {
 		Submit(cross(cur), payload(now, 1400, 142_800_000, 142_660_000, 100_000))
 	})
-	// re-adding re-activates
+	// re-adding waits in the queue for ChangeDelay, then applies
 	testing.SetRealm(testing.NewUserRealm(admin))
-	AddReporter(cross(cur), rep3, "rep3", "bitstamp + currency-api")
+	id := AddReporter(cross(cur), rep3, "rep3", "bitstamp + currency-api")
+	uassert.True(t, id > 0, "re-adding after reports must be queued")
+	uassert.True(t, strings.Contains(Render("reporters"), "add or update reporter rep3"), "the queue is public")
+	testing.SetRealm(testing.NewUserRealm(rep3))
+	uassert.AbortsWithMessage(t, cur, "caller is not an active reporter", func() {
+		Submit(cross(cur), payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	})
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	now = time.Now().Unix()
 	uassert.NotAborts(t, cur, func() {
 		submitAs(cur, rep3, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
 	})
+}
+
+func TestAdminLimits(cur realm, t *testing.T) {
+	setup(cur, t)
+	// lowering the quorum waits; raising it is immediate
+	testing.SetRealm(testing.NewUserRealm(admin))
+	SetQuorum(cross(cur), 3)
+	uassert.Equal(t, 3, Quorum())
+	id := SetQuorum(cross(cur), 1)
+	uassert.True(t, id > 0)
+	uassert.Equal(t, 3, Quorum(), "a lower quorum must wait")
+	uassert.Equal(t, 0, ApplyChanges(cross(cur)), "not due yet")
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	uassert.Equal(t, 1, ApplyChanges(cross(cur)))
+	uassert.Equal(t, 1, Quorum())
+	// cancel drops a queued change
+	SetQuorum(cross(cur), 2)
+	cid := SetQuorum(cross(cur), 1)
+	CancelChange(cross(cur), cid)
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	ApplyChanges(cross(cur))
+	uassert.Equal(t, 2, Quorum(), "a cancelled change never applies")
+	// the admin role moves in two steps
+	ProposeAdmin(cross(cur), outside)
+	testing.SetRealm(testing.NewUserRealm(rep1))
+	uassert.AbortsWithMessage(t, cur, "only the proposed admin can accept", func() { AcceptAdmin(cross(cur)) })
+	testing.SetRealm(testing.NewUserRealm(outside))
+	AcceptAdmin(cross(cur))
+	a, _ := Admin()
+	uassert.Equal(t, outside, a)
+	SetKeepRounds(cross(cur), MaxKeepRounds) // the new admin can act
+	ProposeAdmin(cross(cur), admin)
+	testing.SetRealm(testing.NewUserRealm(admin))
+	AcceptAdmin(cross(cur))
 }
 
 func TestRenderPages(cur realm, t *testing.T) {
@@ -271,4 +313,59 @@ func TestGasProbeAsset(cur realm, t *testing.T)     { Render("asset/BTC") }
 func TestGasProbeReporters(cur realm, t *testing.T) { Render("reporters") }
 func TestGasProbeRound(cur realm, t *testing.T) {
 	Render("round/" + strconv.FormatInt(order[len(order)-2], 10))
+}
+
+// These run after the gas probes, so their rounds do not change the full
+// history the probes measure.
+
+func TestTwoReportsMustAgree(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(300 * RoundSeconds / 5)
+	now := time.Now().Unix()
+	id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	// 5% apart: the midpoint is 2.4% from each, so the round waits
+	submitAs(cur, rep2, payload(now, 1400, 150_000_000, 142_660_000, 100_000))
+	_, ok := PremiumAt("BTC", "upbit", id)
+	uassert.False(t, ok, "two reports that disagree must not confirm")
+	submitAs(cur, rep3, payload(now, 1400, 142_810_000, 142_660_000, 100_000))
+	ppm, ok := PremiumAt("BTC", "upbit", id)
+	uassert.True(t, ok, "a third report settles it")
+	// median of three is the honest 142,810,000
+	uassert.Equal(t, int64(20_071), ppm)
+}
+
+func TestBenchAndRestore(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(700 * RoundSeconds / 5)
+	drill := testutils.TestAddress("drill")
+	testing.SetRealm(testing.NewUserRealm(admin))
+	AddReporter(cross(cur), drill, "drill", "BTC abroad +5% on purpose")
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	round := func(drillUSD int64) int64 {
+		now := time.Now().Unix()
+		id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		submitAs(cur, rep2, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		submitAs(cur, rep3, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		submitAs(cur, drill, payload(now, 1400, 142_800_000, 142_660_000, drillUSD))
+		testing.SkipHeights(RoundSeconds / 5)
+		return id
+	}
+	for k := 0; k < BenchAfter; k++ {
+		round(105_000)
+	}
+	round(105_000) // its first round starts: the BenchAfter-th one is judged
+	_, _, benched := ReporterState(drill)
+	uassert.True(t, benched, "starred three rounds in a row: benched")
+	id := round(105_000)
+	rd, _ := loadRound(id)
+	uassert.Equal(t, 4, rd.NReports)
+	uassert.Equal(t, 3, rd.NUsed, "the benched key is left out")
+	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(id, 10)), "benched"), "the round page says so")
+	for k := 0; k < BenchAfter+1; k++ {
+		round(100_000)
+	}
+	_, _, benched = ReporterState(drill)
+	uassert.False(t, benched, "clean three rounds in a row: back")
+	testing.SetRealm(testing.NewUserRealm(admin))
+	RemoveReporter(cross(cur), drill)
 }

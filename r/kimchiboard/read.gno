@@ -2,6 +2,7 @@ package kimchiboard
 
 import (
 	"strings"
+	"time"
 
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 )
@@ -100,6 +101,40 @@ func Premium(asset, venue string) (ppm int64, round int64, updated int64, ok boo
 	}
 	rd, _ := confirmedRound(latestConfirmed)
 	return ppm, latestConfirmed, rd.Updated, true
+}
+
+// FinalPremium is Premium for the newest confirmed round that has ended, so
+// no later report can change the value it returns. Use it when the value
+// decides something; Premium is the freshest number for display.
+func FinalPremium(asset, venue string) (ppm int64, round int64, updated int64, ok bool) {
+	now := time.Now().Unix()
+	for i := len(order) - 1; i >= 0; i-- {
+		id := order[i]
+		if RoundTime(id+1) > now {
+			continue // still in progress
+		}
+		rd, found := confirmedRound(id)
+		if !found {
+			continue
+		}
+		p, ok := PremiumAt(asset, venue, id)
+		if !ok {
+			return 0, 0, 0, false
+		}
+		return p, id, rd.Updated, true
+	}
+	return 0, 0, 0, false
+}
+
+// ReporterState returns whether addr is a registered reporter, active, and
+// benched (left out of the medians after repeated starred reports).
+func ReporterState(addr address) (known, active, benched bool) {
+	v := reporters.Get(addr.String())
+	if v == nil {
+		return false, false, false
+	}
+	r := v.(*Reporter)
+	return true, r.Active, r.Benched
 }
 
 // Prices returns the median prices of asset in a confirmed round: Upbit and

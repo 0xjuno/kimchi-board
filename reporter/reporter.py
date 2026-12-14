@@ -1,9 +1,13 @@
 """One Kimchi Board reporter: fetch prices, build the payload, sign and send it.
 
-  python3 reporter.py --key kbrep1 --usd coinbase --fx frankfurter --net testnet
+  python3 reporter.py --key kbrep1 --won ticker --usd coinbase --fx frankfurter --net testnet
 
-Each reporter key uses its own dollar source and its own USD/KRW source;
-Upbit and Bithumb are the same for all (they are the venues being measured).
+Each reporter key uses its own dollar source, its own USD/KRW source, and its
+own route into Upbit and Bithumb (ticker, trade list or order book middle;
+the exchanges themselves are the venues being measured). KB_REALM picks the
+board realm path. --drill-btc-usd-pct makes a drill key that reports BTC's
+dollar price that many percent too high on purpose, to show the median and
+the bench at work; it is for test networks only.
 Every attempt is appended to evidence/reports-<net>.jsonl with the payload,
 the result and the transaction hash, so the README tables are generated
 from the log rather than typed by hand.
@@ -20,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REALM = "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2"
+REALM = os.environ.get("KB_REALM", "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2")
 NETS = {
     "local": ("dev", "http://127.0.0.1:26657"),
     "testnet": ("onyx-1", "https://rpc.onyx.testnets.gno.land:443"),
@@ -31,17 +35,21 @@ GNOHOME = os.environ.get("GNOHOME", "")
 PW_FILE = os.environ.get("KB_PW_FILE", "")
 
 
-def observe(usd_name, fx_name):
+def observe(usd_name, fx_name, won_route="ticker", drill_pct=0):
     """Fetch one observation. Returns (payload, details)."""
     t = int(time.time())
-    up = sources.upbit_krw(sources.ASSETS + ["USDT"])
-    bt = sources.bithumb_krw(sources.ASSETS)
+    up_f, bt_f = sources.WON_ROUTES[won_route]
+    up = up_f(sources.ASSETS + ["USDT"])
+    bt = bt_f(sources.ASSETS)
     usd = sources.USD_SOURCES[usd_name](sources.ASSETS)
+    if drill_pct:
+        usd["BTC"] = usd["BTC"] * (100 + drill_pct) // 100
     fx, fx_note = sources.FX_SOURCES[fx_name]()
     parts = ["t=%d" % t, "fx=%d" % fx, "usdt=%d" % up["USDT"]]
     for s in sources.ASSETS:
         parts.append("%s=%d,%d,%d" % (s, up[s], bt[s], usd[s]))
-    details = {"t": t, "fx": fx, "fx_source": fx_note, "usd_source": usd_name,
+    details = {"t": t, "fx": fx, "fx_source": fx_note, "usd_source": usd_name, "won_route": won_route,
+               "drill_btc_usd_pct": drill_pct,
                "upbit": up, "bithumb": bt, "usd": usd}
     return ";".join(parts), details
 
@@ -77,18 +85,22 @@ def main():
     ap.add_argument("--key", required=True)
     ap.add_argument("--usd", choices=sorted(sources.USD_SOURCES), required=True)
     ap.add_argument("--fx", choices=sorted(sources.FX_SOURCES), required=True)
+    ap.add_argument("--won", choices=sorted(sources.WON_ROUTES), default="ticker")
+    ap.add_argument("--drill-btc-usd-pct", type=int, default=0)
     ap.add_argument("--net", choices=sorted(NETS), default="local")
     ap.add_argument("--gas-wanted", type=int, default=30_000_000)
     ap.add_argument("--gas-fee", type=int, default=0, help="ugnot; default 1.1 ugnot per 1000 gas wanted (gas price 1ugnot per 1000 gas)")
     ap.add_argument("--dry", action="store_true", help="print the payload, send nothing")
     a = ap.parse_args()
     fee = a.gas_fee or a.gas_wanted * 11 // 10_000
-    payload, details = observe(a.usd, a.fx)
+    if a.drill_btc_usd_pct and a.net == "mainnet":
+        ap.error("drill reports are for test networks only")
+    payload, details = observe(a.usd, a.fx, a.won, a.drill_btc_usd_pct)
     if a.dry:
         print(payload)
         return 0
     res = send(a.key, a.net, payload, a.gas_wanted, fee)
-    rec = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "net": a.net, "key": a.key,
+    rec = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "net": a.net, "realm": REALM, "key": a.key,
            "payload": payload, "details": details, **res}
     os.makedirs(os.path.join(REPO, "evidence"), exist_ok=True)
     with open(os.path.join(REPO, "evidence", "reports-%s.jsonl" % a.net), "a") as f:
