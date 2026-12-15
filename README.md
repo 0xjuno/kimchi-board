@@ -26,7 +26,7 @@ On chain, a realm that wants this number usually has to trust whoever writes it.
 
 gnoweb pages of the board: `""` the overview (Bitcoin card split into dollar and coin, a card per coin, the chart, how to check it, how to use it), `:asset/BTC` one coin's newest 48 confirmed rounds, `:round/<id>` every raw report of a recent round next to the median, with values more than 2% off starred and benched keys marked, `:reporters` the keys, their sources and routes, how often they were starred, whether they are benched, the admin and the change queue.
 
-The package is the same `kimchi/v2` the first version used; the realms are `v4` on both networks, with the same code, because a published path on gno.land cannot change. Testnet also keeps the earlier `v2` and `v3` realms.
+The package is the same `kimchi/v2` the first version used; the realms are `v6` on both networks, with the same code, because a published path on gno.land cannot change. Testnet also keeps the earlier realms.
 
 ## How a round works
 
@@ -101,7 +101,7 @@ Kimchi Call (`r/.../kimchicall/v6`) is the first realm that uses the board. `Ope
 
 ## Run it
 
-Needs the gno toolchain (`gno`, `gnokey`, `gnodev`, v1.8.1) and Python 3 for the reporter, no API keys. `gno test` needs nothing else. To run the reporter against your own chain, create gnokey keys `kbrep1`, `kbrep2`, `kbrep3` and `kbplayer` with one password, put it in a file named by `KB_PW_FILE`, set `admin` in `r/kimchiboard/admin.gno` to your own address, and register the keys with `AddReporter` before the first report.
+Needs the gno toolchain (`gno`, `gnokey`, `gnodev`; the code is tested with v1.8.1 and v1.9.0, the line mainnet and testnet run) and Python 3 for the reporter, no API keys. `gno test` needs nothing else. To run the reporter against your own chain, create gnokey keys `kbrep1`, `kbrep2`, `kbrep3` and `kbplayer` with one password, put it in a file named by `KB_PW_FILE`, set `admin` in `r/kimchiboard/admin.gno` to your own address, and register the keys with `AddReporter` before the first report.
 
 ```sh
 gno test ./...                       # 32 tests
@@ -126,18 +126,12 @@ Counted from the testnet tx-indexer by `reporter/chain_evidence.py` (successful 
 | | |
 |---|---|
 | Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6 |
-| Reports accepted | 1 (reporter-1 1) |
-| Blocks | 1856609 to 1856609 |
+| Reports accepted | 0 () |
+| Blocks | none to none |
 | Kimchi Call | 0 calls opened, 0 settle transactions, 0 players |
-
-Newest reports:
-
-| Block | Key | Transaction |
-|--:|---|---|
-| 1856609 | reporter-1 | [iRZYyWr77thH...](https://gnoscan.io/transactions/details?txhash=iRZYyWr77thH%2FKc3S%2B3xZ3y%2BMv0f8W8pA3MWZQs9ud0%3D&chainId=onyx-1) |
 <!-- chain:testnet:end -->
 
-The earlier testnet realms (`kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched) stay on testnet; `reporter/chain_evidence.py testnet <path>` counts them the same way.
+The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched (round 2995492), and `v4`; `v5` was refused at enable because it named a local variable `cur`, which the current gno line reserves. `reporter/chain_evidence.py testnet <path>` counts any of them.
 
 ## Tests
 
