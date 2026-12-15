@@ -351,8 +351,15 @@ func isActive(a address) bool {
 // in BenchAfter consecutive rounds. A round the key missed, or a round too
 // small to judge, breaks the run.
 func judge(rd *Round) {
+	// With three or more used reports every key is judged. A round confirmed
+	// by two agreeing reports still judges a benched key against their
+	// median, so with three keys in all a benched key can come back.
+	benchedOnly := false
 	if rd.NUsed < 3 {
-		return
+		if !rd.Confirmed || rd.NUsed < 2 {
+			return
+		}
+		benchedOnly = true
 	}
 	for _, r := range rd.Reports {
 		v := reporters.Get(r.Reporter.String())
@@ -360,6 +367,9 @@ func judge(rd *Round) {
 			continue
 		}
 		k := v.(*Reporter)
+		if benchedOnly && !k.Benched {
+			continue
+		}
 		if k.LastJudged != rd.ID-1 {
 			k.StarRun, k.CleanRun = 0, 0
 		}
@@ -369,6 +379,7 @@ func judge(rd *Round) {
 			k.CleanRun = 0
 			if !k.Benched && k.StarRun >= BenchAfter {
 				k.Benched = true
+				logBench(rd, r, "benched")
 				k.Benches++
 				chain.Emit("ReporterBenched", "addr", k.Addr.String(), "round", strconv.FormatInt(rd.ID, 10))
 			}
@@ -377,6 +388,7 @@ func judge(rd *Round) {
 			k.StarRun = 0
 			if k.Benched && k.CleanRun >= BenchAfter {
 				k.Benched = false
+				logBench(rd, r, "back")
 				chain.Emit("ReporterRestored", "addr", k.Addr.String(), "round", strconv.FormatInt(rd.ID, 10))
 			}
 		}
@@ -459,4 +471,20 @@ func positive(s string) (int64, bool) {
 		return 0, false
 	}
 	return n, true
+}
+
+// benchLog keeps the newest benchLogMax bench and return events as
+// "round|address|benched or back|that key's BTC dollar price|the median",
+// so the evidence stays after the round drops its raw reports.
+var benchLog []string
+
+const benchLogMax = 20
+
+func logBench(rd *Round, r Report, what string) {
+	line := strconv.FormatInt(rd.ID, 10) + "|" + r.Reporter.String() + "|" + what + "|" +
+		strconv.FormatInt(r.Assets[0].USD, 10) + "|" + strconv.FormatInt(rd.Med[0].USD, 10)
+	benchLog = append(benchLog, line)
+	if len(benchLog) > benchLogMax {
+		benchLog = benchLog[len(benchLog)-benchLogMax:]
+	}
 }

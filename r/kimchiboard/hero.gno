@@ -75,8 +75,8 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 	m := rd.Med[0]
 	rows := [][2]string{
 		{"BTC on Upbit", kimchi.FormatFixed(m.Upbit, kimchi.KRWScale, 0) + " won"},
-		{"BTC abroad (median of 3)", "$" + kimchi.FormatFixed(m.USD, kimchi.USDScale, 2)},
-		{"USD/KRW rate (median of 3)", kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2)},
+		{"BTC abroad (median of " + itoa(rd.NUsed) + ")", "$" + kimchi.FormatFixed(m.USD, kimchi.USDScale, 2)},
+		{"USD/KRW rate (median of " + itoa(rd.NUsed) + ")", kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2)},
 		{"USDT on Upbit", kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2) + " won"},
 	}
 	for i, r := range rows {
@@ -91,8 +91,9 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 
 // roundCounts sorts the last n rounds up to now: confirmed with three or
 // more reports used, confirmed by two agreeing reports, reports that did not
-// agree, and rounds no report reached. The round in progress is left out.
-func roundCounts(now int64, n int) (three, two, split, none int) {
+// agree, too few reports, and rounds no report reached. The round in
+// progress is left out.
+func roundCounts(now int64, n int) (three, two, split, few, none int) {
 	thisRound := now / RoundSeconds
 	for k := 1; k <= n; k++ {
 		rd, ok := loadSummary(thisRound - int64(k))
@@ -103,6 +104,8 @@ func roundCounts(now int64, n int) (three, two, split, none int) {
 			three++
 		case rd.Confirmed:
 			two++
+		case rd.NUsed < quorum:
+			few++
 		default:
 			split++
 		}

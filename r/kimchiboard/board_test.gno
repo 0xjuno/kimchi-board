@@ -315,6 +315,14 @@ func TestGasProbeRound(cur realm, t *testing.T) {
 	Render("round/" + strconv.FormatInt(order[len(order)-2], 10))
 }
 
+// TestGasProbeSubmit sends the first report of a new round on that full
+// history: the costliest write, since it also folds and judges the round
+// before. `gno test -v` prints its gas.
+func TestGasProbeSubmit(cur realm, t *testing.T) {
+	testing.SkipHeights(RoundSeconds / 5)
+	submitAs(cur, rep1, payload(time.Now().Unix(), 1400, 142_800_000, 142_660_000, 100_000))
+}
+
 // These run after the gas probes, so their rounds do not change the full
 // history the probes measure.
 
@@ -456,4 +464,77 @@ func TestOrderDoesNotMatter(cur realm, t *testing.T) {
 	uassert.Equal(t, int64(14_290_000_000), u1)
 	// the round page shows the premium worked out from the medians
 	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(first, 10)), "From the medians: BTC on Upbit 142,900,000 / (100,025.00 x 1,401.00) - 1 = "))
+}
+
+func TestBenchedKeyComesBackWithThreeKeys(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(2000 * RoundSeconds / 5)
+	odd := testutils.TestAddress("odd")
+	testing.SetRealm(testing.NewUserRealm(admin))
+	RemoveReporter(cross(cur), rep3) // three keys in all: rep1, rep2, odd
+	AddReporter(cross(cur), odd, "odd", "a key that goes wrong for a while")
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	round := func(oddUSD int64) int64 {
+		now := time.Now().Unix()
+		id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		submitAs(cur, rep2, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+		submitAs(cur, odd, payload(now, 1400, 142_800_000, 142_660_000, oddUSD))
+		testing.SkipHeights(RoundSeconds / 5)
+		return id
+	}
+	for k := 0; k < BenchAfter+1; k++ {
+		round(105_000)
+	}
+	_, _, benched := ReporterState(odd)
+	uassert.True(t, benched, "wrong three rounds in a row: benched")
+	// now only two reports are used; the benched key is still judged against them
+	for k := 0; k < BenchAfter+1; k++ {
+		round(100_000)
+	}
+	_, _, benched = ReporterState(odd)
+	uassert.False(t, benched, "right three rounds in a row, judged against the two used reports: back")
+	// put things back
+	testing.SetRealm(testing.NewUserRealm(admin))
+	RemoveReporter(cross(cur), odd)
+	AddReporter(cross(cur), rep3, "rep3", "bitstamp + currency-api")
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	ApplyChanges(cross(cur))
+}
+
+func TestRemovalDoesNotRewriteAConfirmedRound(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(2300 * RoundSeconds / 5)
+	now := time.Now().Unix()
+	id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	submitAs(cur, rep2, payload(now, 1400, 142_900_000, 142_700_000, 100_050))
+	before, ok := PremiumAt("BTC", "upbit", id)
+	uassert.True(t, ok)
+	testing.SetRealm(testing.NewUserRealm(admin))
+	RemoveReporter(cross(cur), rep2)
+	after, ok := PremiumAt("BTC", "upbit", id)
+	uassert.True(t, ok, "still confirmed")
+	uassert.Equal(t, before, after, "an admin removal does not move a confirmed round")
+	// put things back
+	AddReporter(cross(cur), rep2, "rep2", "kraken + open.er-api")
+	testing.SkipHeights(ChangeDelay/5 + 1)
+	ApplyChanges(cross(cur))
+	_, active, _ := ReporterState(rep2)
+	uassert.True(t, active)
+}
+
+func TestReportsMustComeFromTheKeyItself(cur realm, t *testing.T) {
+	setup(cur, t)
+	// a realm calling Submit on a key's behalf is refused
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/someone/proxy"))
+	uassert.AbortsContains(t, cur, "reports must come straight from a reporter key", func() {
+		Submit(cross(cur), payload(time.Now().Unix(), 1400, 142_800_000, 142_660_000, 100_000))
+	})
+}
+
+func TestBenchHistoryIsKept(cur realm, t *testing.T) {
+	// the bench tests above left events behind; the reporters page lists them
+	page := Render("reporters")
+	uassert.True(t, strings.Contains(page, "## Bench history"))
+	uassert.True(t, strings.Contains(page, "| benched |"), "a bench event is listed")
+	uassert.True(t, strings.Contains(page, "| back |"), "a return event is listed")
 }

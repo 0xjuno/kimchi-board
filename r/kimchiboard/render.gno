@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v7"
+	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v8"
 	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v7"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v8"
 	sparkLen  = 36
 	listLen   = 48
 )
@@ -72,6 +72,7 @@ func renderHome() string {
 	var b strings.Builder
 	b.WriteString("# Kimchi Board\n\n")
 	b.WriteString("How much more Bitcoin, Ether, XRP and Solana cost in Korean won than abroad, split into the dollar and the coin. Reporter keys send prices every 10 minutes; this realm keeps the median and shows every input.\n\n")
+	b.WriteString("업비트와 빗썸에서 비트코인, 이더리움, 리플, 솔라나가 해외보다 얼마나 비싼지, 달러 몫과 코인 몫으로 나눠 10분마다 보여 줍니다.\n\n")
 
 	series := confirmedSeries(sparkLen)
 	if len(series) == 0 {
@@ -114,8 +115,8 @@ func renderHome() string {
 	b.WriteString("\nPremium is on Upbit: won price / (dollar price x USD/KRW rate) - 1. Coin part prices the dollar at USDT on Upbit instead of the rate. All integers, from the round medians.\n\n")
 
 	b.WriteString("## Rounds\n\n")
-	three, two, split, none := roundCounts(now, 48)
-	b.WriteString(ufmt.Sprintf("Last 48 finished rounds (8 hours): %d confirmed with three or more reports, %d confirmed by two agreeing reports, %d where the reports did not agree, %d with no report. [Reporters and their logs](%s:reporters)\n\n", three, two, split, none, realmLink))
+	three, two, split, few, none := roundCounts(now, 48)
+	b.WriteString(ufmt.Sprintf("Last 48 finished rounds (8 hours): %d confirmed with three or more reports, %d confirmed by two agreeing reports, %d where two reports did not agree, %d with too few reports, %d with no report. [Reporters and their logs](%s:reporters)\n\n", three, two, split, few, none, realmLink))
 	if c := chartSVG(series); c != "" {
 		b.WriteString(c + "\n\n")
 		b.WriteString("Upbit premium of each coin, and USDT against the rate (dashed).\n\n")
@@ -312,7 +313,7 @@ func renderReporters() string {
 			continue // only rounds that still keep their raw reports
 		}
 		rd, ok := loadRound(id)
-		if !ok || len(rd.Reports) < 2 {
+		if !ok || rd.NUsed < 3 {
 			continue // a lone report is its own median
 		}
 		for _, r := range rd.Reports {
@@ -323,7 +324,7 @@ func renderReporters() string {
 			}
 		}
 	}
-	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the finished rounds that still keep their raw reports (up to the newest %d), leaving out rounds with a single report.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
+	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the finished rounds that still keep their raw reports (up to the newest %d) and used three or more reports, the same rounds the bench is judged on.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
 	b.WriteString("| Key | Sources | Reports | Last report | Starred | State |\n|---|---|--:|---|--:|---|\n")
 	now := time.Now().Unix()
 	reporters.Iterate("", "", func(k string, v any) bool {
@@ -344,6 +345,26 @@ func renderReporters() string {
 		return false
 	})
 	b.WriteString(ufmt.Sprintf("\nA key starred in %d finished rounds in a row (rounds with three or more reports) is benched: still shown, left out of the medians, back after %d clean rounds in a row.\n", BenchAfter, BenchAfter))
+	b.WriteString("\n## Bench history\n\n")
+	if len(benchLog) == 0 {
+		b.WriteString("No key has been benched.\n")
+	} else {
+		b.WriteString("| Round | Key | What | Its BTC abroad | Median |\n|--:|---|---|--:|--:|\n")
+		for k := len(benchLog) - 1; k >= 0; k-- {
+			f := strings.Split(benchLog[k], "|")
+			if len(f) != 5 {
+				continue
+			}
+			name := f[1]
+			if rv := reporters.Get(f[1]); rv != nil {
+				name = rv.(*Reporter).Name
+			}
+			usd, _ := strconv.ParseInt(f[3], 10, 64)
+			med, _ := strconv.ParseInt(f[4], 10, 64)
+			b.WriteString(ufmt.Sprintf("| [%s](%s:round/%s) | %s | %s | %s | %s |\n", f[0], realmLink, f[0], name, f[2],
+				kimchi.FormatFixed(usd, kimchi.USDScale, 2), kimchi.FormatFixed(med, kimchi.USDScale, 2)))
+		}
+	}
 	b.WriteString("\n## Admin\n\n")
 	b.WriteString(ufmt.Sprintf("Admin %s. Adding a reporter or lowering the quorum waits %d minutes in this public queue; anyone can apply a change once it is due (ApplyChanges). Removing a reporter or raising the quorum applies at once.\n\n", admin.String(), ChangeDelay/60))
 	if len(pending) == 0 {

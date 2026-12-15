@@ -116,7 +116,10 @@ func RemoveReporter(cur realm, addr address) {
 	}
 	pending = keep
 	// and its report in the round in progress stops counting now
-	if current != nil {
+	// its report stops counting in the round in progress, unless that round
+	// is already confirmed or has ended: a confirmed round's values are only
+	// moved by further reports, never by an admin action
+	if current != nil && !current.Confirmed && time.Now().Unix() < RoundTime(current.ID+1) {
 		recompute(current)
 		if current.Confirmed && current.ID > latestConfirmed {
 			latestConfirmed = current.ID
@@ -222,6 +225,8 @@ func apply(c *Change) {
 		if v := reporters.Get(c.Addr.String()); v != nil {
 			r := v.(*Reporter)
 			r.Name, r.Sources, r.Active = c.Name, c.Sources, true
+			// re-adding a key is a fresh start: not benched, no runs
+			r.Benched, r.StarRun, r.CleanRun = false, 0, 0
 		} else {
 			reporters.Set(c.Addr.String(), &Reporter{Addr: c.Addr, Name: c.Name, Sources: c.Sources, Active: true})
 		}
