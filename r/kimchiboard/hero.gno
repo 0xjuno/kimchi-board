@@ -114,14 +114,14 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 // no report came.
 func healthSVG(now int64, n int) (string, int) {
 	const w, h = 900, 64
-	cur := now / RoundSeconds
+	thisRound := now / RoundSeconds
 	confirmed := 0
 	gap := 3
 	bwid := (w - gap*(n-1)) / n
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="64" viewBox="0 0 900 64" ` + fontSV + `>`)
 	for k := 0; k < n; k++ {
-		id := cur - int64(n-1-k)
+		id := thisRound - int64(n-1-k)
 		color := lineC
 		if rd, ok := loadSummary(id); ok {
 			switch {
@@ -131,12 +131,12 @@ func healthSVG(now int64, n int) (string, int) {
 			case rd.Confirmed:
 				color = "#0ca678"
 				confirmed++
-			case id == cur:
+			case id == thisRound:
 				color = "#c5d3e8" // the round in progress
 			default:
 				color = amberC
 			}
-		} else if id == cur {
+		} else if id == thisRound {
 			color = "#c5d3e8"
 		}
 		b.WriteString(`<rect x="` + itoa(k*(bwid+gap)) + `" y="10" width="` + itoa(bwid) + `" height="28" rx="2" fill="` + color + `"/>`)

@@ -17,7 +17,7 @@ import (
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/ufmt/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v5"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6"
 )
 
 const (
@@ -281,8 +281,8 @@ func State(id int) string {
 }
 
 const (
-	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v5"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v5"
+	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v6"
 )
 
 func label(up bool, venue string) string {
@@ -312,12 +312,12 @@ func Render(path string) string {
 	var b strings.Builder
 	b.WriteString("# Kimchi Call\n\n")
 	now := time.Now().Unix()
-	cur := now / board.RoundSeconds
+	thisRound := now / board.RoundSeconds
 	b.WriteString(ufmt.Sprintf("Will the kimchi premium on [Kimchi Board](%s) be higher or lower about half an hour from now? A call starts from the round that just ended and is judged on round %d, once it has ended, so no late report can change either number. Points only, no coins.\n\n",
-		boardLink, cur+Horizon))
-	if ppm, ok := board.PremiumAt("BTC", "upbit", cur-1); ok {
-		end := time.Unix(board.RoundTime(cur+Horizon+1), 0).UTC().Add(9 * time.Hour).Format("15:04")
-		b.WriteString(ufmt.Sprintf("> [!TIP]\n> BTC on Upbit in the round that just ended (%d): **%s**. A call opened now is judged on round %d, which ends at %s KST.\n\n", cur-1, kimchi.FormatPPM(ppm), cur+Horizon, end))
+		boardLink, thisRound+Horizon))
+	if ppm, ok := board.PremiumAt("BTC", "upbit", thisRound-1); ok {
+		end := time.Unix(board.RoundTime(thisRound+Horizon+1), 0).UTC().Add(9 * time.Hour).Format("15:04")
+		b.WriteString(ufmt.Sprintf("> [!TIP]\n> BTC on Upbit in the round that just ended (%d): **%s**. A call opened now is judged on round %d, which ends at %s KST.\n\n", thisRound-1, kimchi.FormatPPM(ppm), thisRound+Horizon, end))
 	} else {
 		b.WriteString("> [!WARNING]\n> The round that just ended has no confirmed premium, so calls are closed until the board confirms a round again.\n\n")
 	}

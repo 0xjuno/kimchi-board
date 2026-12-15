@@ -5,8 +5,8 @@ The kimchi premium on gno.land: how much more Bitcoin, Ether, XRP and Solana cos
 | | |
 |---|---|
 | Board (mainnet) | not deployed yet; this line gets the gnoweb link when it is |
-| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v5 |
-| Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v5 |
+| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6 |
+| Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v6 |
 | Reporters' public logs | [GitHub Actions, workflow reporters](https://github.com/0xjuno/kimchi-board/actions/workflows/reporters.yml), one job per key |
 | Demo video | https://youtu.be/QDH9bX611V4 (filmed on a local gnodev chain; a cut filmed on the live deployment follows) |
 
@@ -21,8 +21,8 @@ On chain, a realm that wants this number usually has to trust whoever writes it.
 | Path | Kind | What it does | Tests |
 |---|---|---|---|
 | `gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2` | pure package | integer math: 128-bit `MulDiv`, `Median`, `ImpliedKRW`, `PremiumPPM`, `KimchiPPM`, `DeviationPPM`, `Fresh`, `FormatFixed`, `FormatPPM`, `Sparkline` | 10 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v5` | realm | reporter set and change queue, `Submit`, medians, agreement and quorum, the bench, read functions, gnoweb pages with SVG cards and chart | 18 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v5` | realm | Kimchi Call, a points-only game that reads the board: call higher or lower, judged on a round that has ended | 4 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6` | realm | reporter set and change queue, `Submit`, medians, agreement and quorum, the bench, read functions, gnoweb pages with SVG cards and chart | 18 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v6` | realm | Kimchi Call, a points-only game that reads the board: call higher or lower, judged on a round that has ended | 4 |
 
 gnoweb pages of the board: `""` the overview (Bitcoin card split into dollar and coin, a card per coin, the chart, how to check it, how to use it), `:asset/BTC` one coin's newest 48 confirmed rounds, `:round/<id>` every raw report of a recent round next to the median, with values more than 2% off starred and benched keys marked, `:reporters` the keys, their sources and routes, how often they were starred, whether they are benched, the admin and the change queue.
 
@@ -73,7 +73,7 @@ import (
 	"time"
 
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v5"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6"
 )
 
 // btcPremium returns BTC's kimchi premium on Upbit in ppm (10_000 = 1%)
@@ -90,7 +90,7 @@ func btcPremium() (int64, int64) {
 
 `Premium` returns the newest confirmed round, which can still move until it ends; use it for display and `FinalPremium` when the value decides something.
 
-Kimchi Call (`r/.../kimchicall/v5`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It refuses coins sent with the call, an unknown coin or exchange, a second open call on the same coin, and more than 3 open calls. A win is +1 point and a loss -1. Anyone can `Settle(id)` once the target round has ended, and every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first. A target round that ended without quorum voids the call. Each coin and exchange has a button that opens the call in gnoweb's action form.
+Kimchi Call (`r/.../kimchicall/v6`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It refuses coins sent with the call, an unknown coin or exchange, a second open call on the same coin, and more than 3 open calls. A win is +1 point and a loss -1. Anyone can `Settle(id)` once the target round has ended, and every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first. A target round that ended without quorum voids the call. Each coin and exchange has a button that opens the call in gnoweb's action form.
 
 ## Trust model and limits
 
@@ -107,7 +107,7 @@ Needs the gno toolchain (`gno`, `gnokey`, `gnodev`, v1.8.1) and Python 3 for the
 gno test ./...                       # 32 tests
 gnodev local ./p/kimchi ./r/kimchiboard ./r/kimchicall
 python3 reporter/sources.py          # fetch every source and route once and print it
-KB_REALM=gno.land/r/<your address>/kimchiboard/v5 python3 reporter/loop.py --net local --once
+KB_REALM=gno.land/r/<your address>/kimchiboard/v6 python3 reporter/loop.py --net local --once
 ```
 
 `reporter/reporter.py` signs with `gnokey` and appends every attempt to `evidence/reports-<net>.jsonl`. `reporter/chain_evidence.py <net> <board path> --readme` writes the section below from the network's tx-indexer, not from that log.
@@ -125,7 +125,7 @@ Counted from the testnet tx-indexer by `reporter/chain_evidence.py` (successful 
 
 | | |
 |---|---|
-| Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v5 |
+| Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6 |
 | Reports accepted | 1 (reporter-1 1) |
 | Blocks | 1856609 to 1856609 |
 | Kimchi Call | 0 calls opened, 0 settle transactions, 0 players |
