@@ -1,7 +1,4 @@
-== fmt
-== lint
-lint rc=0
-== test
+# gno test -v ./... with gno v1.9.0, stdlib from gnolang/gno chain/mainnet, 2026-12-15T22:26:44Z
 === RUN   TestFormatFixed
 --- PASS: TestFormatFixed (0.00s)
 --- GAS:  960200
@@ -32,73 +29,93 @@ lint rc=0
 === RUN   TestFresh
 --- PASS: TestFresh (0.00s)
 --- GAS:  385732
-ok      ./p/kimchi 	6.46s
+ok      ./p/kimchi 	1.99s
 === RUN   TestCallLifecycle
---- PASS: TestCallLifecycle (0.12s)
---- GAS:  135029280
+--- PASS: TestCallLifecycle (0.07s)
+--- GAS:  127822968
 === RUN   TestStaleBoardAndVoid
---- PASS: TestStaleBoardAndVoid (0.01s)
---- GAS:  18684558
+--- PASS: TestStaleBoardAndVoid (0.03s)
+--- GAS:  61351495
 === RUN   TestMaxOpenAndAutoSettle
---- PASS: TestMaxOpenAndAutoSettle (0.10s)
---- GAS:  119605790
+--- PASS: TestMaxOpenAndAutoSettle (0.06s)
+--- GAS:  119520562
 === RUN   TestSweepSettlesAnyonesEndedCalls
---- PASS: TestSweepSettlesAnyonesEndedCalls (0.09s)
---- GAS:  90799551
-ok      ./r/kimchicall 	8.11s
+--- PASS: TestSweepSettlesAnyonesEndedCalls (0.05s)
+--- GAS:  90733381
+ok      ./r/kimchicall 	2.58s
 === RUN   TestOnlyAdminManagesReporters
 --- PASS: TestOnlyAdminManagesReporters (0.00s)
---- GAS:  980395
+--- GAS:  1022991
 === RUN   TestRoundLifecycle
---- PASS: TestRoundLifecycle (0.06s)
---- GAS:  61545879
+--- PASS: TestRoundLifecycle (0.03s)
+--- GAS:  63416758
 === RUN   TestStaleAndBadPayloads
 --- PASS: TestStaleAndBadPayloads (0.00s)
 --- GAS:  11837843
 === RUN   TestRemovedReporterCannotReport
---- PASS: TestRemovedReporterCannotReport (0.03s)
---- GAS:  57041753
+--- PASS: TestRemovedReporterCannotReport (0.02s)
+--- GAS:  61567132
 === RUN   TestAdminLimits
---- PASS: TestAdminLimits (0.01s)
---- GAS:  1950024
+--- PASS: TestAdminLimits (0.00s)
+--- GAS:  1979655
 === RUN   TestRenderPages
---- PASS: TestRenderPages (0.08s)
---- GAS:  107537742
+--- PASS: TestRenderPages (0.05s)
+--- GAS:  116925601
 === RUN   TestRawWindowKeepsSummaries
---- PASS: TestRawWindowKeepsSummaries (0.32s)
---- GAS:  410489214
+--- PASS: TestRawWindowKeepsSummaries (0.22s)
+--- GAS:  479363379
 === RUN   TestChartStaysSmallOnWildValues
---- PASS: TestChartStaysSmallOnWildValues (0.03s)
---- GAS:  37630409
+--- PASS: TestChartStaysSmallOnWildValues (0.01s)
+--- GAS:  38831573
 === RUN   TestQuorumRaiseKeepsConfirmedRounds
---- PASS: TestQuorumRaiseKeepsConfirmedRounds (0.02s)
---- GAS:  24688731
+--- PASS: TestQuorumRaiseKeepsConfirmedRounds (0.01s)
+--- GAS:  24596473
 === RUN   TestFullHistoryRenders
---- PASS: TestFullHistoryRenders (3.08s)
---- GAS:  4724318715
+--- PASS: TestFullHistoryRenders (2.41s)
+--- GAS:  4927806480
 === RUN   TestGasProbeHome
---- PASS: TestGasProbeHome (0.12s)
---- GAS:  260540675
+--- PASS: TestGasProbeHome (0.08s)
+--- GAS:  251114924
 === RUN   TestGasProbeAsset
---- PASS: TestGasProbeAsset (0.15s)
---- GAS:  303338655
+--- PASS: TestGasProbeAsset (0.09s)
+--- GAS:  296750425
 === RUN   TestGasProbeReporters
---- PASS: TestGasProbeReporters (0.15s)
---- GAS:  353511962
+--- PASS: TestGasProbeReporters (0.11s)
+--- GAS:  356653747
 === RUN   TestGasProbeRound
---- PASS: TestGasProbeRound (0.02s)
---- GAS:  37192605
+--- PASS: TestGasProbeRound (0.01s)
+--- GAS:  38896680
+=== RUN   TestGasProbeSubmit
+--- PASS: TestGasProbeSubmit (0.00s)
+--- GAS:  11243384
 === RUN   TestTwoReportsMustAgree
---- PASS: TestTwoReportsMustAgree (0.02s)
---- GAS:  24453825
+--- PASS: TestTwoReportsMustAgree (0.01s)
+--- GAS:  22399176
 === RUN   TestBenchAndRestore
---- PASS: TestBenchAndRestore (0.29s)
---- GAS:  310709812
+--- PASS: TestBenchAndRestore (0.27s)
+--- GAS:  632635340
 === RUN   TestPremiumsMustAgree
---- PASS: TestPremiumsMustAgree (0.02s)
---- GAS:  26860383
+--- PASS: TestPremiumsMustAgree (0.01s)
+--- GAS:  26729527
 === RUN   TestRemoveDropsQueuedChanges
---- PASS: TestRemoveDropsQueuedChanges (0.04s)
---- GAS:  26311522
-ok      ./r/kimchiboard 	12.93s
-test rc=0
+--- PASS: TestRemoveDropsQueuedChanges (0.02s)
+--- GAS:  26248643
+=== RUN   TestOrderDoesNotMatter
+--- PASS: TestOrderDoesNotMatter (0.04s)
+--- GAS:  103563773
+=== RUN   TestBenchedKeyComesBackWithThreeKeys
+--- PASS: TestBenchedKeyComesBackWithThreeKeys (0.10s)
+--- GAS:  202504422
+=== RUN   TestRemovalDoesNotRewriteAConfirmedRound
+--- PASS: TestRemovalDoesNotRewriteAConfirmedRound (0.01s)
+--- GAS:  26918792
+=== RUN   TestReportsMustComeFromTheKeyItself
+--- PASS: TestReportsMustComeFromTheKeyItself (0.00s)
+--- GAS:  1050907
+=== RUN   TestBenchHistoryIsKept
+--- PASS: TestBenchHistoryIsKept (0.11s)
+--- GAS:  381326451
+=== RUN   TestPagesListKeysByName
+--- PASS: TestPagesListKeysByName (0.12s)
+--- GAS:  419730048
+ok      ./r/kimchiboard 	6.17s

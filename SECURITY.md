@@ -17,7 +17,7 @@ What can go wrong with a price that several keys write, what the realm does abou
 | A realm calling `Submit` on a key's behalf | `Submit` requires a direct call from the key (`IsUserCall`) | `TestReportsMustComeFromTheKeyItself` |
 | The admin slips in a reporter, or lowers the quorum, between two rounds | Both wait one hour in a public queue shown on `:reporters`; anyone can apply a due change | `TestRemovedReporterCannotReport`, `TestAdminLimits` |
 | A queued change undoes a later removal or raise | Removing a key drops its queued changes and stops its report from counting in a round that is in progress and not yet confirmed; raising the quorum drops a queued lower one | `TestRemoveDropsQueuedChanges` |
-| The admin rewrites a round that is already decided | An admin action never moves a confirmed or ended round | `TestRemovalDoesNotRewriteAConfirmedRound` |
+| The admin rewrites a round that is already decided | Whether a report counts is fixed when it is submitted, or when its key is removed while the round is still open and unconfirmed; a confirmed or ended round is never moved by an admin action, also when later reports arrive in it | `TestRemovalDoesNotRewriteAConfirmedRound` |
 | The admin key is lost or moves | Two steps: `ProposeAdmin`, then `AcceptAdmin` from the new address | `TestAdminLimits` |
 | A consumer acts on a number that can still change | Read functions return confirmed rounds only; `FinalPremium` returns the newest one that has ended; Kimchi Call is judged only on ended rounds | `TestCallLifecycle`, `TestStaleBoardAndVoid` |
 | Storage grows until the deposit or gas is too much | At most 144 rounds are kept and only the newest 12 keep their raw reports | `TestFullHistoryRenders`, `TestRawWindowKeepsSummaries` |
@@ -30,6 +30,7 @@ What can go wrong with a price that several keys write, what the realm does abou
 - All keys read the won prices from the same two exchanges, the venues being measured. A wrong price published by Upbit or Bithumb themselves would be reported by every key.
 - The USD/KRW sources publish daily reference rates, so the dollar premium follows USDT on Upbit during the day.
 - A key that stops reporting does not bench itself; the round simply has fewer reports, and with fewer than two it is not confirmed.
+- Kimchi Call is points only. A call starts from the round that just ended while live exchange prices are public, so a player who watches them has an information edge; the game shows that the board can be read by a realm, it is not a fair market.
 
 ## Reporting a problem
 

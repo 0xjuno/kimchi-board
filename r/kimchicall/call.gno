@@ -17,7 +17,7 @@ import (
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/ufmt/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v12"
 )
 
 const (
@@ -281,8 +281,8 @@ func State(id int) string {
 }
 
 const (
-	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v11"
+	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v12"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v12"
 )
 
 func dir(up bool) string {

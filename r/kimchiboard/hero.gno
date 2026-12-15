@@ -59,6 +59,8 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 		color := upC
 		if d < 0 {
 			color = downC
+		} else if d == 0 {
+			color = muteC
 		}
 		// after the big number, however many characters it has (about 33px each at 56px)
 		x := len(kimchi.FormatPPM(total))*30 + 16
@@ -101,9 +103,14 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 // more reports used, confirmed by two agreeing reports, reports that did not
 // agree, too few reports, and rounds no report reached. The round in
 // progress is left out.
-func roundCounts(now int64, n int) (three, two, split, few, none int) {
+// roundCounts sorts the last n finished rounds, never counting rounds from before the first report.
+func roundCounts(now int64, n int) (three, two, split, few, none, total int) {
 	thisRound := now / RoundSeconds
 	for k := 1; k <= n; k++ {
+		if firstRound == 0 || thisRound-int64(k) < firstRound {
+			break
+		}
+		total++
 		rd, ok := loadSummary(thisRound - int64(k))
 		switch {
 		case !ok:

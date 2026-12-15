@@ -126,6 +126,7 @@ var (
 	current         *Round   // the round in progress, stored as a struct
 	order           []int64  // round ids, oldest first
 	latestConfirmed int64
+	firstRound      int64 // the first round any key reported in, so the overview does not count rounds before it
 )
 
 func roundKey(id int64) string {
@@ -220,6 +221,9 @@ func getOrCreateRound(id int64) *Round {
 	current = &Round{ID: id}
 	rd := current
 	order = append(order, id)
+	if firstRound == 0 {
+		firstRound = id
+	}
 	// the round in progress and the RawRounds finished rounds before it keep
 	// their raw reports; the one that just left that window keeps its summary
 	if k := len(order) - 2 - RawRounds; k >= 0 {
@@ -244,7 +248,7 @@ func getOrCreateRound(id int64) *Round {
 func recompute(rd *Round) {
 	var used []Report
 	for _, r := range rd.Reports {
-		if !r.Excluded && isActive(r.Reporter) {
+		if !r.Excluded {
 			used = append(used, r)
 		}
 	}

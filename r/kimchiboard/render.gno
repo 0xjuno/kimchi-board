@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11"
+	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v12"
 	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v11"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v12"
 	sparkLen  = 36
 	listLen   = 48
 )
@@ -124,8 +124,12 @@ func renderHome() string {
 	b.WriteString("\nPremium is on Upbit: won price / (dollar price x USD/KRW rate) - 1. Coin part prices the dollar at USDT on Upbit instead of the rate. The two parts multiply, so (1 + dollar part) x (1 + coin part) - 1 = premium; they do not simply add up. Worked out in integers from the round medians, shown here with decimals.\n\n")
 
 	b.WriteString("## Rounds\n\n")
-	three, two, split, few, none := roundCounts(now, 48)
-	b.WriteString(ufmt.Sprintf("Last 48 finished rounds (8 hours): %d confirmed with three or more reports, %d confirmed by two agreeing reports, %d where two reports did not agree, %d with too few reports, %d with no report. [Reporters and their logs](%s:reporters)\n\n", three, two, split, few, none, realmLink))
+	three, two, split, few, none, total := roundCounts(now, 48)
+	span := "Last 48 finished rounds (8 hours)"
+	if total < 48 {
+		span = ufmt.Sprintf("All %d finished rounds since the first report", total)
+	}
+	b.WriteString(ufmt.Sprintf("%s: %d confirmed with three or more reports, %d confirmed by two agreeing reports, %d where two reports did not agree, %d with too few reports, %d with no report. [Reporters and their logs](%s:reporters)\n\n", span, three, two, split, few, none, realmLink))
 	if c := chartSVG(series); c != "" {
 		b.WriteString(c + "\n\n")
 		b.WriteString("Upbit premium of each coin, and USDT against the rate (dashed).\n\n")
@@ -229,7 +233,11 @@ func renderRound(id int64) string {
 			if rv := reporters.Get(name); rv != nil {
 				name = rv.(*Reporter).Name
 			}
-			b.WriteString(ufmt.Sprintf("> [!NOTE]\n> %s is benched: its reports were starred in %d finished rounds in a row, so this report is shown but left out of the medians and the quorum.\n\n", name, BenchAfter))
+			if isActive(r.Reporter) {
+				b.WriteString(ufmt.Sprintf("> [!NOTE]\n> %s is benched: its reports were starred in %d finished rounds in a row, so this report is shown but left out of the medians and the quorum.\n\n", name, BenchAfter))
+			} else {
+				b.WriteString(ufmt.Sprintf("> [!NOTE]\n> %s was removed while this round was still open and unconfirmed, so its report is shown but left out of the medians and the quorum.\n\n", name))
+			}
 		}
 		b.WriteString(ufmt.Sprintf("Every value each key sent, and the median the board uses. A star marks a value more than %s from the median.\n\n",
 			strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+")))
@@ -243,7 +251,7 @@ func renderRound(id int64) string {
 			name = rv.(*Reporter).Name
 		}
 		if r.Excluded {
-			name += " (benched, left out)"
+			name += " (left out)"
 		}
 		b.WriteString(" " + name + " |")
 	}

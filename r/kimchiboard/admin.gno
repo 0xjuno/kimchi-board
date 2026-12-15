@@ -120,6 +120,11 @@ func RemoveReporter(cur realm, addr address) {
 	// is already confirmed or has ended: a confirmed round's values are only
 	// moved by further reports, never by an admin action
 	if current != nil && !current.Confirmed && time.Now().Unix() < RoundTime(current.ID+1) {
+		for i := range current.Reports {
+			if current.Reports[i].Reporter == addr {
+				current.Reports[i].Excluded = true
+			}
+		}
 		recompute(current)
 		if current.Confirmed && current.ID > latestConfirmed {
 			latestConfirmed = current.ID
@@ -159,6 +164,7 @@ func SetKeepRounds(cur realm, n int) {
 		panic("keep rounds must be between " + strconv.Itoa(RawRounds) + " and " + strconv.Itoa(MaxKeepRounds))
 	}
 	keepRounds = n
+	chain.Emit("KeepRoundsSet", "rounds", strconv.Itoa(n))
 }
 
 // CancelChange drops a queued change.
@@ -224,9 +230,12 @@ func apply(c *Change) {
 	case "add":
 		if v := reporters.Get(c.Addr.String()); v != nil {
 			r := v.(*Reporter)
+			if !r.Active {
+				// re-adding a removed key is a fresh start: not benched, no runs.
+				// A rename or new sources for an active key keeps its bench.
+				r.Benched, r.StarRun, r.CleanRun = false, 0, 0
+			}
 			r.Name, r.Sources, r.Active = c.Name, c.Sources, true
-			// re-adding a key is a fresh start: not benched, no runs
-			r.Benched, r.StarRun, r.CleanRun = false, 0, 0
 		} else {
 			reporters.Set(c.Addr.String(), &Reporter{Addr: c.Addr, Name: c.Name, Sources: c.Sources, Active: true})
 		}

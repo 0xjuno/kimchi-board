@@ -515,7 +515,15 @@ func TestRemovalDoesNotRewriteAConfirmedRound(cur realm, t *testing.T) {
 	after, ok := PremiumAt("BTC", "upbit", id)
 	uassert.True(t, ok, "still confirmed")
 	uassert.Equal(t, before, after, "an admin removal does not move a confirmed round")
+	// a report that lands after the removal joins the two that confirmed the round; the removed key's
+	// report still counts there, so a third value far off cannot take over the median
+	submitAs(cur, rep3, payload(now, 1400, 150_000_000, 149_000_000, 100_000))
+	rd, _ := loadRound(id)
+	uassert.Equal(t, 3, rd.NUsed, "the removed key's report still counts in the confirmed round")
+	upbit, _, _, _, _ := Prices("BTC", id)
+	uassert.Equal(t, int64(142_900_000*100), upbit, "the median of 142.8M, 142.9M and 150M, not the midpoint of 142.8M and 150M")
 	// put things back
+	testing.SetRealm(testing.NewUserRealm(admin))
 	AddReporter(cross(cur), rep2, "rep2", "kraken + open.er-api")
 	testing.SkipHeights(ChangeDelay/5 + 1)
 	ApplyChanges(cross(cur))

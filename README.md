@@ -2,13 +2,13 @@
 
 [![test](https://github.com/0xjuno/kimchi-board/actions/workflows/test.yml/badge.svg)](https://github.com/0xjuno/kimchi-board/actions/workflows/test.yml) [![reporters](https://github.com/0xjuno/kimchi-board/actions/workflows/reporters.yml/badge.svg)](https://github.com/0xjuno/kimchi-board/actions/workflows/reporters.yml)
 
-The kimchi premium on gno.land: how much more Bitcoin, Ether, XRP and Solana cost in Korean won on Upbit and Bithumb than abroad in dollars, split into the part that is the dollar itself and the part that is the coin. Reporter keys with their own sources send prices every 10 minutes; a realm takes the median of every field, confirms a round only when the reports agree, benches a key that keeps being wrong, draws it all in gnoweb, and lets any other realm read the confirmed numbers.
+The kimchi premium on gno.land: how much more Bitcoin, Ether, XRP and Solana cost in Korean won on Upbit and Bithumb than abroad in dollars, split into the part that is the dollar itself and the part that is the coin. Reporter keys with their own sources send prices every 10 minutes; a realm takes the median of every field, confirms a round with three or more reports or with two that agree, benches a key that keeps being wrong, draws it all in gnoweb, and lets any other realm read the confirmed numbers.
 
 | | |
 |---|---|
 | Board (mainnet) | not deployed yet; this line gets the gnoweb link when it is |
-| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11 |
-| Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v11 |
+| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v12 |
+| Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v12 |
 | Reporters' public logs | [GitHub Actions, workflow reporters](https://github.com/0xjuno/kimchi-board/actions/workflows/reporters.yml), one job per key |
 | Demo video | https://youtu.be/QDH9bX611V4 (filmed on a local gnodev chain; a cut filmed on the live deployment follows) |
 
@@ -32,12 +32,12 @@ On chain, a realm that wants this number usually has to trust whoever writes it.
 | Path | Kind | What it does | Tests |
 |---|---|---|---|
 | `gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2` | pure package | integer math: 128-bit `MulDiv`, `Median`, `ImpliedKRW`, `PremiumPPM`, `KimchiPPM`, `DeviationPPM`, `Fresh`, `FormatFixed`, `FormatPPM`, `Sparkline` | 10 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11` | realm | reporter set and change queue, `Submit`, medians, agreement and quorum, the bench, read functions, gnoweb pages with SVG cards and chart | 25 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v11` | realm | Kimchi Call, a points-only game that reads the board: call higher or lower, judged on a round that has ended | 4 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v12` | realm | reporter set and change queue, `Submit`, medians, agreement and quorum, the bench, read functions, gnoweb pages with SVG cards and chart | 25 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v12` | realm | Kimchi Call, a points-only game that reads the board: call higher or lower, judged on a round that has ended | 4 |
 
 gnoweb pages of the board: `""` the overview (Bitcoin's premium with its change since the previous round and the inputs behind it, the split into the dollar and the coin, a table with USDT and every coin, how the last 48 rounds went, the chart, the rules, how to use it), `:asset/BTC` one coin's newest 48 confirmed rounds, `:round/<id>` every raw report of a recent round next to the median, values more than 2% off starred, benched keys marked, why a round is not confirmed yet, and the premium worked out from the medians so it can be checked by hand, `:reporters` the keys, their sources and routes, each key's last report, how often they were starred, whether they are benched, the admin and the change queue.
 
-The package is the same `kimchi/v2` the first version used; the realms are `v11` on both networks, with the same code, because a published path on gno.land cannot change. The deployed packages leave out the `_test.gno` files, which keeps the storage deposit down; the tests are in this repository and run in CI. Testnet also keeps the earlier realms.
+The package is the same `kimchi/v2` the first version used; the realms are `v12` on both networks, with the same code, because a published path on gno.land cannot change. The deployed packages leave out the `_test.gno` files, which keeps the storage deposit down; the tests are in this repository and run in CI. Testnet also keeps the earlier realms.
 
 ## How a round works
 
@@ -52,14 +52,14 @@ The package is the same `kimchi/v2` the first version used; the realms are `v11`
 2. It calls `Submit(payload)` once per round. The realm refuses the report unless the caller is an active registered reporter calling directly (`IsUserCall`), the observation stamp is within 120 seconds of block time, all four coins are present, the payload is at most 1,024 bytes, every value is a positive integer below 10^15, and the key has not already reported in this round.
 3. The round id is block time divided by 600 seconds. After each report the realm takes the median of every field (rate, USDT price, and each coin's Upbit, Bithumb and dollar price) across the round's reports from active keys that are not benched, then computes the premiums from those medians. With three reports one wrong value cannot pull the median outside the other two.
 4. A round is confirmed once those reports reach the quorum (2) and agree. With three or more reports the median settles disagreements. With two, the median is their midpoint, so the round waits for a third report unless every value of both is within 2% of the midpoint and the premiums each report implies on its own are within 0.5 percentage points of each other. The second check matters because small errors in a won price, a dollar price and the rate multiply. A confirmed round stays confirmed, and can still move until it ends.
-5. When a round ends, in rounds with at least three used reports, each key's report is starred (a value more than 2% from the median) or clean. A key starred in 3 consecutive rounds is benched: its reports are still recorded and shown, marked on the round page, but left out of the medians and the quorum. A benched key is still judged in rounds that two agreeing reports confirmed, so with three keys in all it comes back after 3 consecutive clean rounds; re-adding a key also clears its bench. Every bench and return is kept on the reporters page with the round and the values, after the round's raw reports are gone. On testnet a drill key reports Bitcoin's dollar price 5% high on purpose; there is no drill key on mainnet.
+5. When a round ends, in rounds with at least three used reports, each key's report is starred (a value more than 2% from the median) or clean. A key starred in 3 consecutive rounds is benched: its reports are still recorded and shown, marked on the round page, but left out of the medians and the quorum. A benched key is still judged in rounds that two agreeing reports confirmed, so with three keys in all it comes back after 3 consecutive clean rounds; re-adding a removed key also clears its bench, while a rename or new sources for an active key keep it. Every bench and return is kept on the reporters page with the round and the values, after the round's raw reports are gone. On testnet a drill key reports Bitcoin's dollar price 5% high on purpose; there is no drill key on mainnet.
 6. Storage stays small and bounded, because every stored byte on gno.land locks a deposit. Only the round in progress is kept as a struct. When the next round starts, the finished round is folded into one line of integers (medians and premiums) and its reports into their original payload lines. The round in progress and the 12 finished rounds before it keep raw reports, and at most the newest 144 rounds are kept at all (`SetKeepRounds`, 12 to 144).
 7. The read functions (`Premium`, `FinalPremium`, `PremiumAt`, `CoinPremiumAt`, `Prices`, `USDTPremium`, `LatestRound`) only return confirmed rounds, as plain values, never pointers into the board's state.
 
 ## The admin, limited
 
 - Adding a reporter, renaming one, or lowering the quorum waits one hour in a public queue shown on `:reporters`. Anyone can apply a change once it is due (`ApplyChanges`), and every report applies due changes first. While the board has never accepted a report, changes apply at once, so it can be set up in one sitting.
-- Removing a reporter and raising the quorum apply at once. A removal also drops any queued change for that key, and stops its report from counting in the round in progress if that round is not yet confirmed and has not ended; a confirmed or ended round is never moved by an admin action. A raise drops any queued lower quorum. A removal does hand the median of later rounds to the keys that remain, so it is logged as an event like every other admin action.
+- Removing a reporter and raising the quorum apply at once. A removal also drops any queued change for that key, and stops its report from counting in the round in progress if that round is not yet confirmed and has not ended. Whether a report counts is fixed when it is submitted or at that removal, so a confirmed or ended round is never moved by an admin action, not even when later reports arrive in it (`TestRemovalDoesNotRewriteAConfirmedRound`). A raise drops any queued lower quorum. A removal does hand the median of later rounds to the keys that remain, so it is logged as an event like every other admin action.
 - The admin key moves in two steps: `ProposeAdmin(next)`, then `AcceptAdmin()` from `next`.
 
 ## The math
@@ -84,7 +84,7 @@ import (
 	"time"
 
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v12"
 )
 
 // btcPremium returns BTC's kimchi premium on Upbit in ppm (10_000 = 1%)
@@ -101,32 +101,32 @@ func btcPremium() (int64, int64) {
 
 `Premium` returns the newest confirmed round, which can still move until it ends; use it for display and `FinalPremium` when the value decides something.
 
-Kimchi Call (`r/.../kimchicall/v11`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It refuses coins sent with the call, an unknown coin or exchange, a second open call on the same coin, and more than 3 open calls. A win is +1 point and a loss -1. Anyone can `Settle(id)` once the target round has ended, and every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first. A target round that ended without quorum voids the call. Each coin and exchange has a button that opens the call in gnoweb's action form.
+Kimchi Call (`r/.../kimchicall/v12`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It refuses coins sent with the call, an unknown coin or exchange, a second open call on the same coin, and more than 3 open calls. A win is +1 point and a loss -1. Anyone can `Settle(id)` once the target round has ended, and every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first. A target round that ended without quorum voids the call. Each coin and exchange has a button that opens the call in gnoweb's action form.
 
 ## Trust model and limits
 
 Each attack or failure, the rule that stops it and the test that shows it: [SECURITY.md](SECURITY.md).
 
 
-- Each key runs as its own job on GitHub's machines from `.github/workflows/reporters.yml` in this repository, so the code that sends the reports is the code you read here, and every report each key sent is in a public log. A new run starts every six hours. The keys' sources and routes are independent; the keys are still held by one person (as repository secrets), and the admin key stays offline. Outside operators can join through the public queue.
+- Each key runs as its own job on GitHub's machines from `.github/workflows/reporters.yml` in this repository, so the code that sends the reports is the code you read here, and every report each key sent is in the job's log, which anyone signed in to GitHub can read. Each run starts the next one when it ends. The keys' sources and routes are independent; the keys are still held by one person (as repository secrets), and the admin key stays offline. Outside operators can join through the public queue.
 - The three USD/KRW sources publish daily reference rates, not live quotes, so the dollar premium moves with USDT on Upbit during the day and with the rate once a day.
 - Prices are last trades or the order book middle from public endpoints, not depth. A thin book can trade away from the rest of the market.
-- If the reporters stop, the overview turns its LIVE line into STOPPED with the time of the newest confirmed round, and Kimchi Call stops opening calls.
+- If the reporters stop, the overview's green dot turns amber, a warning gives the time of the newest confirmed round, and Kimchi Call stops opening calls.
 
 ## Run it
 
-Needs the gno toolchain (`gno`, `gnokey`, `gnodev`; the code is tested with v1.8.1 and v1.9.0, the line mainnet and testnet run) and Python 3 for the reporter, no API keys. `gno test` needs nothing else. To run the reporter against your own chain, create gnokey keys `kbrep1`, `kbrep2`, `kbrep3` and `kbplayer` with one password, put it in a file named by `KB_PW_FILE`, set `admin` in `r/kimchiboard/admin.gno` to your own address, and register the keys with `AddReporter` before the first report.
+Needs the gno toolchain (`gno`, `gnokey`, `gnodev`; CI tests the code with v1.9.0 and the standard library of the line mainnet runs; the reporters sign with gnokey) and Python 3 for the reporter, no API keys. `gno test` needs nothing else. To run the reporter against your own chain, create gnokey keys `kbrep1`, `kbrep2`, `kbrep3` and `kbplayer` with one password, put it in a file named by `KB_PW_FILE`, set `admin` in `r/kimchiboard/admin.gno` to your own address, and register the keys with `AddReporter` before the first report.
 
 ```sh
 gno test ./...                       # 39 tests
 gnodev local ./p/kimchi ./r/kimchiboard ./r/kimchicall
 python3 reporter/sources.py          # fetch every source and route once and print it
-KB_REALM=gno.land/r/<your address>/kimchiboard/v11 python3 reporter/loop.py --net local --once
+KB_REALM=gno.land/r/<your address>/kimchiboard/v12 python3 reporter/loop.py --net local --once
 ```
 
 `reporter/reporter.py` signs with `gnokey` and appends every attempt to `evidence/reports-<net>.jsonl`. `reporter/chain_evidence.py <net> <board path> --readme` writes the section below from the network's tx-indexer, not from that log.
 
-On a full history (144 rounds of 3 reports, built by `TestFullHistoryRenders`), the `TestGasProbe*` tests each render one page or send one report; `gno test -v` printed about 253M gas for the overview, 297M for a coin page, 355M for the reporters page, 38M for a round page and 11M for the first report of a new round (`evidence/gno-test-v.txt`). On testnet a report has used between 15M and 30M gas, more than in the test VM because of storage writes, and it grew with the history: on 12-15 a fixed 30M limit ran out at round 2995540 and reports failed for about three hours. Since then each reporter simulates its report and sends it with the measured gas plus 40%, and once more with twice the gas if it still runs out: a report costs more when another key's report lands in the round first (on 12-15 one was simulated at 13.5M and used 15.9M).
+On a full history (144 rounds of 3 reports, built by `TestFullHistoryRenders`), the `TestGasProbe*` tests each render one page or send one report; `gno test -v` printed about 251M gas for the overview, 297M for a coin page, 357M for the reporters page, 39M for a round page and 11M for the first report of a new round (`evidence/gno-test-v.txt`). On testnet a report has used between 15M and 30M gas, more than in the test VM because of storage writes, and it grew with the history: on 12-15 a fixed 30M limit ran out at round 2995540 and reports failed for about three hours. Since then each reporter simulates its report and sends it with the measured gas plus 40%, and once more with twice the gas if it still runs out: a report costs more when another key's report lands in the round first (on 12-15 one was simulated at 13.5M and used 15.9M).
 
 ## On-chain evidence
 
@@ -139,23 +139,23 @@ Counted from the testnet tx-indexer by `reporter/chain_evidence.py` (successful 
 
 | | |
 |---|---|
-| Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11 |
-| Reports accepted | 20 (drill 5, reporter-1 5, reporter-2 5, reporter-3 5) |
-| Blocks | 1884140 to 1884785 |
-| Kimchi Call | 4 calls opened, 0 settle transactions, 2 players |
+| Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v12 |
+| Reports accepted | 32 (drill 8, reporter-1 8, reporter-2 8, reporter-3 8) |
+| Blocks | 1885925 to 1887073 |
+| Kimchi Call | 8 calls opened, 1 settle transactions, 2 players |
 
 Newest reports:
 
 | Block | Key | Transaction |
 |--:|---|---|
-| 1884625 | reporter-2 | [BEVrB/7CJL8o...](https://gnoscan.io/transactions/details?txhash=BEVrB%2F7CJL8o4KkZiJGDyMMMFodUrU0MHH4dSVBgE%2B8%3D&chainId=onyx-1) |
-| 1884784 | drill | [Ej0/3Vpdhcwg...](https://gnoscan.io/transactions/details?txhash=Ej0%2F3VpdhcwgiNQjKrICINY0Dauyjbd9s6KDQ0I%2Bul4%3D&chainId=onyx-1) |
-| 1884784 | reporter-1 | [sC/bh6vuSzqD...](https://gnoscan.io/transactions/details?txhash=sC%2Fbh6vuSzqDZK8AxUdq5Rmf6xi3dh9MeURj3SJMYsY%3D&chainId=onyx-1) |
-| 1884784 | reporter-3 | [BcOTjbTUiCId...](https://gnoscan.io/transactions/details?txhash=BcOTjbTUiCIdzPXcQ6HpiJ6St3disMMzToWCUT4U20E%3D&chainId=onyx-1) |
-| 1884785 | reporter-2 | [4rDoHcO5JtvA...](https://gnoscan.io/transactions/details?txhash=4rDoHcO5JtvAxUjR2VlRGH%2BIf1g20wa5NMnHDb21hJo%3D&chainId=onyx-1) |
+| 1886903 | reporter-2 | [TojCSoB+AU2c...](https://gnoscan.io/transactions/details?txhash=TojCSoB%2BAU2csuQFH%2BffFSiEQuFwvKQceowKWb8Ie2U%3D&chainId=onyx-1) |
+| 1887072 | reporter-1 | [LLBBnvi/YcuQ...](https://gnoscan.io/transactions/details?txhash=LLBBnvi%2FYcuQRxA%2FjUnBSCKKDFSQOyqc5eRjhwcnQcw%3D&chainId=onyx-1) |
+| 1887072 | reporter-3 | [3fhV25sJTXi4...](https://gnoscan.io/transactions/details?txhash=3fhV25sJTXi4MlpRRITk7NuqpN2Bc%2FuXO9AcUTprBxw%3D&chainId=onyx-1) |
+| 1887073 | reporter-2 | [Qy7NLxMXT8a5...](https://gnoscan.io/transactions/details?txhash=Qy7NLxMXT8a52bkA7aWGiH6PDmUlt%2FCe5C1yhOmnc3k%3D&chainId=onyx-1) |
+| 1887073 | drill | [ROMvyVfN9NND...](https://gnoscan.io/transactions/details?txhash=ROMvyVfN9NND8FC4fM3%2BqhQ%2FqcvqrcAQB%2BYrHKBumR0%3D&chainId=onyx-1) |
 <!-- chain:testnet:end -->
 
-The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched (round 2995492), `v4`, `v6`, `v7`, `v8`, `v9` and `v10`; `v5` was refused at enable because it named a local variable `cur`, which the current gno line reserves. `reporter/chain_evidence.py testnet <path>` counts any of them.
+The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched (round 2995492), `v4` and `v6` to `v11`; `v5` was refused at enable because it named a local variable `cur`, which the current gno line reserves. `reporter/chain_evidence.py testnet <path>` counts any of them.
 
 ## Tests
 
