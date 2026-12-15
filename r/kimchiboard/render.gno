@@ -114,9 +114,8 @@ func renderHome() string {
 	b.WriteString("\nPremium is on Upbit: won price / (dollar price x USD/KRW rate) - 1. Coin part prices the dollar at USDT on Upbit instead of the rate. All integers, from the round medians.\n\n")
 
 	b.WriteString("## Rounds\n\n")
-	health, n := healthSVG(now, 48)
-	b.WriteString(ufmt.Sprintf("%d of the last 48 rounds confirmed. Green: three or more reports used. Light green: two agreeing reports. Amber: reports came but did not agree. Grey: no report. [Reporters and their logs](%s:reporters)\n\n", n, realmLink))
-	b.WriteString(health + "\n\n")
+	three, two, split, none := roundCounts(now, 48)
+	b.WriteString(ufmt.Sprintf("Last 48 finished rounds (8 hours): %d confirmed with three or more reports, %d confirmed by two agreeing reports, %d where the reports did not agree, %d with no report. [Reporters and their logs](%s:reporters)\n\n", three, two, split, none, realmLink))
 	if c := chartSVG(series); c != "" {
 		b.WriteString(c + "\n\n")
 		b.WriteString("Upbit premium of each coin, and USDT against the rate (dashed).\n\n")
