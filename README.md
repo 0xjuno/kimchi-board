@@ -37,7 +37,7 @@ On chain, a realm that wants this number usually has to trust whoever writes it.
 
 gnoweb pages of the board: `""` the overview (Bitcoin's premium with its change since the previous round and the inputs behind it, the split into the dollar and the coin, a table with USDT and every coin, how the last 48 rounds went, the chart, the rules, how to use it), `:asset/BTC` one coin's newest 48 confirmed rounds, `:round/<id>` every raw report of a recent round next to the median, values more than 2% off starred, benched keys marked, why a round is not confirmed yet, and the premium worked out from the medians so it can be checked by hand, `:reporters` the keys, their sources and routes, each key's last report, how often they were starred, whether they are benched, the admin and the change queue.
 
-The package is the same `kimchi/v2` the first version used; the realms are `v10` on both networks, with the same code, because a published path on gno.land cannot change. Testnet also keeps the earlier realms.
+The package is the same `kimchi/v2` the first version used; the realms are `v10` on both networks, with the same code, because a published path on gno.land cannot change. The deployed packages leave out the `_test.gno` files, which keeps the storage deposit down; the tests are in this repository and run in CI. Testnet also keeps the earlier realms.
 
 ## How a round works
 
