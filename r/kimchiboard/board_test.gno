@@ -426,3 +426,34 @@ func TestRemoveDropsQueuedChanges(cur realm, t *testing.T) {
 	uassert.True(t, active)
 	uassert.Equal(t, 2, Quorum())
 }
+
+func TestOrderDoesNotMatter(cur realm, t *testing.T) {
+	setup(cur, t)
+	testing.SkipHeights(1700 * RoundSeconds / 5)
+	a := func(now int64) string { return payload(now, 1400, 142_800_000, 142_660_000, 100_000) }
+	b := func(now int64) string { return payload(now, 1402, 142_900_000, 142_700_000, 100_050) }
+	c := func(now int64) string { return payload(now, 1401, 160_000_000, 142_680_000, 100_025) }
+	now := time.Now().Unix()
+	first := submitAs(cur, rep1, a(now))
+	submitAs(cur, rep2, b(now))
+	submitAs(cur, rep3, c(now))
+	testing.SkipHeights(RoundSeconds / 5)
+	now = time.Now().Unix()
+	second := submitAs(cur, rep3, c(now))
+	submitAs(cur, rep1, a(now))
+	submitAs(cur, rep2, b(now))
+	p1, ok1 := PremiumAt("BTC", "upbit", first)
+	p2, ok2 := PremiumAt("BTC", "upbit", second)
+	uassert.True(t, ok1 && ok2)
+	uassert.Equal(t, p1, p2, "the same three reports in another order give the same premium")
+	u1, b1, d1, f1, _ := Prices("BTC", first)
+	u2, b2, d2, f2, _ := Prices("BTC", second)
+	uassert.Equal(t, u1, u2)
+	uassert.Equal(t, b1, b2)
+	uassert.Equal(t, d1, d2)
+	uassert.Equal(t, f1, f2)
+	// the wild 160,000,000 never becomes the median
+	uassert.Equal(t, int64(14_290_000_000), u1)
+	// the round page shows the premium worked out from the medians
+	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(first, 10)), "From the medians: BTC on Upbit 142,900,000 / (100,025.00 x 1,401.00) - 1 = "))
+}

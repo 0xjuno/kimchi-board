@@ -196,6 +196,9 @@ func renderRound(id int64) string {
 		state = "confirmed"
 	}
 	b.WriteString(ufmt.Sprintf("# Round %d\n\nStarts %s. %d reports, %d used, %s.\n\n", rd.ID, stamp(RoundTime(rd.ID)), rd.NReports, rd.NUsed, state))
+	if why := waitingReason(rd); why != "" {
+		b.WriteString("Not confirmed: " + why + "\n\n")
+	}
 	if rd.Reports == nil {
 		b.WriteString(ufmt.Sprintf("Raw reports are kept for the newest %d rounds; this round keeps its medians and premiums.\n\n", RawRounds))
 	} else {
@@ -258,6 +261,12 @@ func renderRound(id int64) string {
 			b.WriteString("| " + sym + " | " + kimchi.FormatPPM(rd.UpbitPPM[i]) + " | " + kimchi.FormatPPM(rd.BithumbPPM[i]) + " |\n")
 		}
 		b.WriteString("| USDT | " + kimchi.FormatPPM(rd.USDTPPM) + " | |\n")
+		// the same numbers worked out from the medians above, so a reader can check them by hand
+		m := rd.Med[0]
+		b.WriteString("\nFrom the medians: BTC on Upbit " + kimchi.FormatFixed(m.Upbit, kimchi.KRWScale, 0) + " / (" +
+			kimchi.FormatFixed(m.USD, kimchi.USDScale, 2) + " x " + kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2) + ") - 1 = " + kimchi.FormatPPM(rd.UpbitPPM[0]) +
+			". USDT " + kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2) + " / " + kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2) + " - 1 = " + kimchi.FormatPPM(rd.USDTPPM) +
+			". Results round toward zero.\n")
 	}
 	b.WriteString("\n[Back to the board](" + realmLink + ")\n")
 	return b.String()
@@ -315,7 +324,8 @@ func renderReporters() string {
 		}
 	}
 	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the finished rounds that still keep their raw reports (up to the newest %d), leaving out rounds with a single report.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
-	b.WriteString("| Key | Sources | Reports | Starred | State |\n|---|---|--:|--:|---|\n")
+	b.WriteString("| Key | Sources | Reports | Last report | Starred | State |\n|---|---|--:|---|--:|---|\n")
+	now := time.Now().Unix()
 	reporters.Iterate("", "", func(k string, v any) bool {
 		r := v.(*Reporter)
 		state := "active"
@@ -326,7 +336,11 @@ func renderReporters() string {
 			state = "benched"
 		}
 		addr := r.Addr.String()
-		b.WriteString(ufmt.Sprintf("| **%s** [%s..%s](/u/%s) | %s | %d | %d of %d | %s |\n", r.Name, addr[:8], addr[len(addr)-4:], addr, r.Sources, r.Reports, starred[k], kept[k], state))
+		last := "none"
+		if r.LastRound > 0 {
+			last = ufmt.Sprintf("round %d, %d min ago", r.LastRound, (now-RoundTime(r.LastRound))/60)
+		}
+		b.WriteString(ufmt.Sprintf("| **%s** [%s..%s](/u/%s) | %s | %d | %s | %d of %d | %s |\n", r.Name, addr[:8], addr[len(addr)-4:], addr, r.Sources, r.Reports, last, starred[k], kept[k], state))
 		return false
 	})
 	b.WriteString(ufmt.Sprintf("\nA key starred in %d finished rounds in a row (rounds with three or more reports) is benched: still shown, left out of the medians, back after %d clean rounds in a row.\n", BenchAfter, BenchAfter))
@@ -346,4 +360,15 @@ func renderReporters() string {
 	}
 	b.WriteString("\n[Back to the board](" + realmLink + ")\n")
 	return b.String()
+}
+
+// waitingReason says why a round is not confirmed, or "" when it is.
+func waitingReason(rd *Round) string {
+	if rd.Confirmed {
+		return ""
+	}
+	if rd.NUsed < quorum {
+		return ufmt.Sprintf("%d of the %d reports needed so far", rd.NUsed, quorum)
+	}
+	return "the two reports disagree (a value more than 2% from their midpoint, or implied premiums more than 0.5 points apart); a third report settles it"
 }
