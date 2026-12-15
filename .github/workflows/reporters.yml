@@ -1,0 +1,103 @@
+# The Kimchi Board reporters run here, on GitHub's machines, one job per key,
+# each with its own dollar source, USD/KRW source and route into Upbit and
+# Bithumb (reporter/loop.py). Every report each key sent is in the public log
+# of its job. A run lasts just under six hours and a new one is scheduled
+# every six hours; a run that starts while the last one is still going waits
+# for it, so there is always one job per key.
+name: reporters
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "rounds to run (10 minutes each)"
+        default: "35"
+
+concurrency:
+  group: reporters
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: kbrep1
+            armor: KB_REP1_ARMOR
+            args: --keys kbrep1
+          - key: kbrep2
+            armor: KB_REP2_ARMOR
+            args: --keys kbrep2
+          - key: kbrep3
+            armor: KB_REP3_ARMOR
+            args: --keys kbrep3
+          - key: kbdrill
+            armor: KB_DRILL_ARMOR
+            args: --keys kbdrill --drill kbdrill:5
+          # the first version, kimchiboard/v2 on testnet, kept live while the
+          # submission still links it; 4 minutes earlier in each round so the
+          # same key never sends two transactions at once
+          - key: kbrep1
+            armor: KB_REP1_ARMOR
+            args: --keys kbrep1
+            realm: gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2
+            offset: "60"
+          - key: kbrep2
+            armor: KB_REP2_ARMOR
+            args: --keys kbrep2
+            realm: gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2
+            offset: "60"
+          - key: kbrep3
+            armor: KB_REP3_ARMOR
+            args: --keys kbrep3
+            realm: gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2
+            offset: "60"
+    name: ${{ matrix.key }} ${{ matrix.realm && 'v2' || 'v3' }}
+    env:
+      NET: ${{ vars.KB_NET || 'testnet' }}
+      KB_REALM: ${{ matrix.realm || vars.KB_REALM }}
+      KB_OFFSET: ${{ matrix.offset || '300' }}
+      GNOKEY: ${{ github.workspace }}/bin/gnokey
+      GNOHOME: ${{ github.workspace }}/gnohome
+      KB_PW_FILE: ${{ github.workspace }}/pw.txt
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: gnokey v1.8.1 from the gno release
+        run: |
+          mkdir -p bin
+          curl -sSfL -o bin/gnokey https://github.com/gnolang/gno/releases/download/v1.8.1/gnokey_linux_amd64
+          chmod +x bin/gnokey
+      - name: import the key
+        env:
+          ARMOR: ${{ secrets[matrix.armor] }}
+          PW: ${{ secrets.KB_REP3_PW }}
+        run: |
+          umask 077
+          PW=$(printf '%s' "$PW" | tr -d '\r\n')
+          printf '%s\n' "$PW" > "$KB_PW_FILE"
+          printf '%s\n' "$ARMOR" > armor.txt
+          # import asks for the armor password, then a new password twice
+          printf '%s\n%s\n%s\n' "$PW" "$PW" "$PW" | bin/gnokey import -home "$GNOHOME" -armor-path armor.txt -name ${{ matrix.key }} -insecure-password-stdin
+          rm -f armor.txt
+          bin/gnokey list -home "$GNOHOME" | sed 's/pub: .*//'
+      - name: report every round
+        # the drill key reports a wrong price on purpose; never on mainnet
+        if: matrix.key != 'kbdrill' || env.NET != 'mainnet'
+        run: |
+          wc -l < "evidence/reports-$NET.jsonl" > start_lines.txt 2>/dev/null || echo 0 > start_lines.txt
+          python3 reporter/loop.py --net "$NET" ${{ matrix.args }} --rounds "${{ github.event.inputs.rounds || '35' }}"
+      - name: reports sent in this run
+        if: always()
+        run: |
+          test -f "evidence/reports-$NET.jsonl" && tail -n +$(( $(cat start_lines.txt 2>/dev/null || echo 0) + 1 )) "evidence/reports-$NET.jsonl" | python3 -c "import sys,json; [print(json.dumps({k: r.get(k) for k in ('at','key','ok','round','height','tx','error')})) for r in map(json.loads, sys.stdin)]" || echo "no reports"
