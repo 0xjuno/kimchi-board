@@ -7,7 +7,7 @@ The kimchi premium on gno.land: how much more Bitcoin, Ether, XRP and Solana cos
 | Board (mainnet) | not deployed yet; this line gets the gnoweb link when it is |
 | Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v3 |
 | Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v3 |
-| reporter-3's public log | [Actions, workflow reporter-3](https://github.com/0xjuno/kimchi-board/actions/workflows/reporter-3.yml) |
+| Reporters' public logs | [GitHub Actions, workflow reporters](https://github.com/0xjuno/kimchi-board/actions/workflows/reporters.yml), one job per key |
 | Demo video | https://youtu.be/QDH9bX611V4 (filmed on a local gnodev chain; a cut filmed on the live deployment follows) |
 
 ## Why this exists
@@ -32,11 +32,11 @@ The package is the same `kimchi/v2` the first version used; only the realms are 
 
 1. Each reporter key fetches won prices from Upbit and Bithumb (the venues being measured), a dollar price from its own exchange abroad, and a USD/KRW rate from its own source. It also reads Upbit and Bithumb through its own route, so a broken endpoint or parser hits one key, not all three:
 
-   | Key | Dollar price | USD/KRW rate | Upbit and Bithumb read through | Runs on |
-   |---|---|---|---|---|
-   | reporter-1 | Coinbase Exchange | ECB reference rate via frankfurter.dev | ticker (`/v1/ticker`) | the author's machine |
-   | reporter-2 | Kraken | open.er-api.com | trade list (`/v1/trades/ticks`) | the author's machine |
-   | reporter-3 | Bitstamp | fawazahmed0 currency-api on jsDelivr | order book middle (`/v1/orderbook`) | GitHub Actions, log public |
+   | Key | Dollar price | USD/KRW rate | Upbit and Bithumb read through |
+   |---|---|---|---|
+   | reporter-1 | Coinbase Exchange | ECB reference rate via frankfurter.dev | ticker (`/v1/ticker`) |
+   | reporter-2 | Kraken | open.er-api.com | trade list (`/v1/trades/ticks`) |
+   | reporter-3 | Bitstamp | fawazahmed0 currency-api on jsDelivr | order book middle (`/v1/orderbook`) |
 
 2. It calls `Submit(payload)` once per round. The realm refuses the report unless the caller is an active registered reporter calling directly (`IsUserCall`), the observation stamp is within 120 seconds of block time, all four coins are present, the payload is at most 1,024 bytes, every value is a positive integer below 10^15, and the key has not already reported in this round.
 3. The round id is block time divided by 600 seconds. After each report the realm takes the median of every field (rate, USDT price, and each coin's Upbit, Bithumb and dollar price) across the round's reports from active keys that are not benched, then computes the premiums from those medians. With three reports one wrong value cannot pull the median outside the other two.
@@ -94,7 +94,7 @@ Kimchi Call (`r/.../kimchicall/v3`) is the first realm that uses the board. `Ope
 
 ## Trust model and limits
 
-- reporter-1 and reporter-2 run on the author's machine together with the admin key. reporter-3 runs on GitHub's machines from the workflow in this repository, so every report it sends is in a public log. The sources and routes are independent; the operators are still one person. Outside operators can join through the public queue.
+- Each key runs as its own job on GitHub's machines from `.github/workflows/reporters.yml` in this repository, so the code that sends the reports is the code you read here, and every report each key sent is in a public log. A new run starts every six hours. The keys' sources and routes are independent; the keys are still held by one person (as repository secrets), and the admin key stays offline. Outside operators can join through the public queue.
 - The three USD/KRW sources publish daily reference rates, not live quotes, so the dollar premium moves with USDT on Upbit during the day and with the rate once a day.
 - Prices are last trades or the order book middle from public endpoints, not depth. A thin book can trade away from the rest of the market.
 - If the reporters stop, the overview turns its LIVE line into STOPPED with the time of the newest confirmed round, and Kimchi Call stops opening calls.
