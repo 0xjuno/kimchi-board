@@ -60,10 +60,24 @@ jobs:
             args: --keys kbrep3
             realm: gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v2
             offset: "60"
-    name: ${{ matrix.key }} ${{ matrix.realm && 'v2' || 'v3' }}
+          # mainnet: the same three keys, no drill key; these jobs only report
+          # once the repository variable KB_MAINNET_REALM names the board
+          - key: kbrep1
+            armor: KB_REP1_ARMOR
+            args: --keys kbrep1
+            net: mainnet
+          - key: kbrep2
+            armor: KB_REP2_ARMOR
+            args: --keys kbrep2
+            net: mainnet
+          - key: kbrep3
+            armor: KB_REP3_ARMOR
+            args: --keys kbrep3
+            net: mainnet
+    name: ${{ matrix.key }} ${{ matrix.net || 'testnet' }} ${{ matrix.realm && 'v2' || 'current' }}
     env:
-      NET: ${{ vars.KB_NET || 'testnet' }}
-      KB_REALM: ${{ matrix.realm || vars.KB_REALM }}
+      NET: ${{ matrix.net || vars.KB_NET || 'testnet' }}
+      KB_REALM: ${{ matrix.realm || (matrix.net == 'mainnet' && vars.KB_MAINNET_REALM) || vars.KB_REALM }}
       KB_OFFSET: ${{ matrix.offset || '300' }}
       GNOKEY: ${{ github.workspace }}/bin/gnokey
       GNOHOME: ${{ github.workspace }}/gnohome
@@ -92,8 +106,9 @@ jobs:
           rm -f armor.txt
           bin/gnokey list -home "$GNOHOME" | sed 's/pub: .*//'
       - name: report every round
-        # the drill key reports a wrong price on purpose; never on mainnet
-        if: matrix.key != 'kbdrill' || env.NET != 'mainnet'
+        # the drill key reports a wrong price on purpose, never on mainnet;
+        # mainnet jobs wait until the mainnet board is named
+        if: (matrix.key != 'kbdrill' || env.NET != 'mainnet') && (matrix.net != 'mainnet' || vars.KB_MAINNET_REALM != '')
         run: |
           wc -l < "evidence/reports-$NET.jsonl" > start_lines.txt 2>/dev/null || echo 0 > start_lines.txt
           python3 reporter/loop.py --net "$NET" ${{ matrix.args }} --rounds "${{ github.event.inputs.rounds || '35' }}"
