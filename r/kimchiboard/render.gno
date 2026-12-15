@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6"
+	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v7"
 	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v6"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v7"
 	sparkLen  = 36
 	listLen   = 48
 )
@@ -98,29 +98,24 @@ func renderHome() string {
 	b.WriteString(headerSVG(rd, prev, live, state) + "\n\n")
 
 	// one row per coin, USDT first: its row is the dollar premium itself
-	b.WriteString("| Coin | Upbit (won) | Abroad ($) | Premium | Coin part | Bithumb | Last 6 hours |\n")
-	b.WriteString("|---|--:|--:|--:|--:|--:|---|\n")
-	b.WriteString(ufmt.Sprintf("| USDT | %s | 1.00 | **%s** | n/a | n/a | %s |\n",
-		kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2), kimchi.FormatPPM(rd.USDTPPM), sparkSVG(usdtHist(series), 110, 22)))
+	b.WriteString("| Coin | Upbit (won) | Abroad ($) | Premium | Coin part | Bithumb |\n")
+	b.WriteString("|---|--:|--:|--:|--:|--:|\n")
+	b.WriteString(ufmt.Sprintf("| USDT | %s | 1.00 | **%s** | n/a | n/a |\n",
+		kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2), kimchi.FormatPPM(rd.USDTPPM)))
 	for i, sym := range assets {
 		m := rd.Med[i]
-		var hist []int64
-		for _, s := range series {
-			hist = append(hist, s.UpbitPPM[i])
-		}
 		own, _ := coinPremium(rd, i, VenueUpbit)
-		b.WriteString(ufmt.Sprintf("| [%s](%s:asset/%s) | %s | %s | **%s** | %s | %s | %s |\n",
+		b.WriteString(ufmt.Sprintf("| [%s](%s:asset/%s) | %s | %s | **%s** | %s | %s |\n",
 			sym, realmLink, sym,
 			kimchi.FormatFixed(m.Upbit, kimchi.KRWScale, krwDecimals(m.Upbit)),
 			kimchi.FormatFixed(m.USD, kimchi.USDScale, usdDecimals(m.USD)),
-			kimchi.FormatPPM(rd.UpbitPPM[i]), kimchi.FormatPPM(own), kimchi.FormatPPM(rd.BithumbPPM[i]),
-			sparkSVG(hist, 110, 22)))
+			kimchi.FormatPPM(rd.UpbitPPM[i]), kimchi.FormatPPM(own), kimchi.FormatPPM(rd.BithumbPPM[i])))
 	}
 	b.WriteString("\nPremium is on Upbit: won price / (dollar price x USD/KRW rate) - 1. Coin part prices the dollar at USDT on Upbit instead of the rate. All integers, from the round medians.\n\n")
 
 	b.WriteString("## Rounds\n\n")
 	health, n := healthSVG(now, 48)
-	b.WriteString(ufmt.Sprintf("%d of the last 48 rounds confirmed. Green: three or more reports used. Teal: two agreeing reports. Amber: reports came but did not agree. Grey: no report. [Reporters and their logs](%s:reporters)\n\n", n, realmLink))
+	b.WriteString(ufmt.Sprintf("%d of the last 48 rounds confirmed. Green: three or more reports used. Light green: two agreeing reports. Amber: reports came but did not agree. Grey: no report. [Reporters and their logs](%s:reporters)\n\n", n, realmLink))
 	b.WriteString(health + "\n\n")
 	if c := chartSVG(series); c != "" {
 		b.WriteString(c + "\n\n")
@@ -152,14 +147,6 @@ func renderHome() string {
 	return b.String()
 }
 
-func usdtHist(series []*Round) []int64 {
-	var out []int64
-	for _, s := range series {
-		out = append(out, s.USDTPPM)
-	}
-	return out
-}
-
 // krwDecimals shows won to the won, and to the hundredth only for prices
 // under 100 won.
 func krwDecimals(v int64) int {
@@ -188,12 +175,6 @@ func renderAsset(sym string) string {
 		b.WriteString("No confirmed round yet.\n")
 		return b.String()
 	}
-	var up []int64
-	for _, s := range series {
-		up = append(up, s.UpbitPPM[i])
-	}
-	b.WriteString(ufmt.Sprintf("Newest %d confirmed rounds, Upbit premium:\n\n", len(series)))
-	b.WriteString(sparkSVG(up, 360, 60) + "\n\n")
 	b.WriteString("| Round | KST | Upbit | Bithumb | Dollar | Reports |\n|---|---|--:|--:|--:|--:|\n")
 	for k := len(series) - 1; k >= 0; k-- {
 		s := series[k]

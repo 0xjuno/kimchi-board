@@ -12,19 +12,20 @@ import (
 // numbers out: a price header with the change next to it and a label and
 // value list beside it (as on a coin page), a row of small bars per round
 // (as on a status page), and a dense table per coin. Flat, left aligned,
-// no decoration; every number comes from a confirmed round.
+// no decoration; every number comes from a confirmed round. The neutrals
+// and the green follow an exchange's public design notes (Kraken's text,
+// grey and divider colours, without its brand purple); colour only marks a
+// state (up, down, a round's health), numbers use tabular figures.
 
 const (
-	inkC   = "#16181d"
-	bodyC  = "#3b4048"
-	muteC  = "#6b7280"
-	lineC  = "#e5e7eb"
-	upC    = "#2f9e44"
-	downC  = "#e03131"
-	coinC  = "#d9480f"
-	dollC  = "#8a94a6"
-	amberC = "#f08c00"
-	fontSV = `font-family="Inter,Helvetica,Arial,sans-serif"`
+	inkC   = "#101114"
+	bodyC  = "#484b5e"
+	muteC  = "#686b82"
+	lineC  = "#dedee5"
+	upC    = "#149e61"
+	downC  = "#d4342c"
+	amberC = "#c77700"
+	fontSV = `font-family="Inter,'IBM Plex Sans',Helvetica,Arial,sans-serif" style="font-variant-numeric:tabular-nums"`
 )
 
 func svgImage(alt, svg string) string {
@@ -43,52 +44,51 @@ func text(x, y, size int, weight, color, anchor, s string) string {
 // since the previous confirmed round, the round's state, the split into the
 // dollar and the coin, and the inputs behind it.
 func headerSVG(rd, prev *Round, live bool, state string) string {
-	const w, h = 900, 236
+	const w, h = 900, 210
 	total := rd.UpbitPPM[0]
 	dollar := rd.USDTPPM
 	own, _ := coinPremium(rd, 0, VenueUpbit)
 	var b strings.Builder
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="236" viewBox="0 0 900 236" ` + fontSV + `>`)
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="210" viewBox="0 0 900 210" ` + fontSV + `>`)
 	// left: the number
-	b.WriteString(text(0, 22, 15, "600", inkC, "", "Bitcoin kimchi premium"))
-	b.WriteString(text(184, 22, 15, "400", muteC, "", "Upbit against abroad"))
-	b.WriteString(text(-3, 86, 58, "700", inkC, "", kimchi.FormatPPM(total)))
+	b.WriteString(text(0, 22, 14, "600", inkC, "", "Bitcoin kimchi premium"))
+	b.WriteString(text(172, 22, 14, "400", muteC, "", "Upbit against abroad"))
+	b.WriteString(text(-3, 84, 56, "600", inkC, "", kimchi.FormatPPM(total)))
 	if prev != nil {
 		d := total - prev.UpbitPPM[0]
 		color := upC
 		if d < 0 {
 			color = downC
 		}
-		b.WriteString(text(250, 84, 18, "600", color, "", fmtPts(d)+" pts"))
-		b.WriteString(text(250, 104, 13, "400", muteC, "", "since round "+itoa64(prev.ID)))
+		b.WriteString(text(240, 82, 17, "600", color, "", fmtPts(d)+" pts"))
+		b.WriteString(text(330, 82, 14, "400", muteC, "", "since round "+itoa64(prev.ID)))
 	}
 	dot := upC
 	if !live {
 		dot = amberC
 	}
 	b.WriteString(`<circle cx="5" cy="127" r="5" fill="` + dot + `"/>`)
-	b.WriteString(text(16, 132, 14, "500", bodyC, "", state))
+	b.WriteString(text(16, 132, 14, "400", bodyC, "", state))
 	// the split bar, thin, like a range bar
 	ad, ao := min64(abs64(dollar), 10_000_000), min64(abs64(own), 10_000_000)
 	const bw = 400
-	b.WriteString(`<rect x="0" y="160" width="400" height="8" rx="2" fill="` + lineC + `"/>`)
+	b.WriteString(`<rect x="0" y="160" width="400" height="8" fill="` + lineC + `"/>`)
 	if (dollar >= 0) == (own >= 0) {
 		span := max64(ad+ao, 1)
 		dw := int(int64(bw) * ad / span)
-		b.WriteString(`<rect x="0" y="160" width="` + itoa(dw) + `" height="8" rx="2" fill="` + dollC + `"/>`)
-		b.WriteString(`<rect x="` + itoa(dw) + `" y="160" width="` + itoa(bw-dw) + `" height="8" rx="2" fill="` + coinC + `"/>`)
+		b.WriteString(`<rect x="0" y="160" width="` + itoa(dw) + `" height="8" fill="` + bodyC + `"/>`)
+		b.WriteString(`<rect x="` + itoa(dw) + `" y="160" width="` + itoa(bw-dw) + `" height="8" fill="#b9bccb"/>`)
 	} else {
-		big, small, bigColor := ad, ao, dollC
+		big, small, bigColor := ad, ao, bodyC
 		if ao > ad {
-			big, small, bigColor = ao, ad, coinC
+			big, small, bigColor = ao, ad, "#b9bccb"
 		}
 		cw := int(int64(bw) * small / max64(big, 1))
-		b.WriteString(`<rect x="0" y="160" width="400" height="8" rx="2" fill="` + bigColor + `"/>`)
-		b.WriteString(`<rect x="` + itoa(bw-cw) + `" y="160" width="` + itoa(cw) + `" height="8" fill="#ffffff" stroke="` + coinC + `" stroke-width="1.5" stroke-dasharray="3 2"/>`)
+		b.WriteString(`<rect x="0" y="160" width="400" height="8" fill="` + bigColor + `"/>`)
+		b.WriteString(`<rect x="` + itoa(bw-cw) + `" y="160" width="` + itoa(cw) + `" height="8" fill="#ffffff" stroke="` + bodyC + `" stroke-width="1" stroke-dasharray="3 2"/>`)
 	}
-	b.WriteString(text(0, 190, 13, "500", bodyC, "", "the dollar "+kimchi.FormatPPM(dollar)))
-	b.WriteString(text(400, 190, 13, "600", coinC, "end", "the coin "+kimchi.FormatPPM(own)))
-	b.WriteString(text(0, 212, 12, "400", muteC, "", "USDT on Upbit against the USD/KRW rate, and what is left"))
+	b.WriteString(text(0, 190, 14, "400", bodyC, "", "the dollar "+kimchi.FormatPPM(dollar)))
+	b.WriteString(text(400, 190, 14, "400", bodyC, "end", "the coin "+kimchi.FormatPPM(own)))
 	// right: label and value rows
 	m := rd.Med[0]
 	rows := [][2]string{
@@ -101,7 +101,7 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 	for i, r := range rows {
 		y := 22 + i*44
 		b.WriteString(text(480, y, 14, "400", muteC, "", r[0]))
-		b.WriteString(text(900, y, 15, "600", inkC, "end", r[1]))
+		b.WriteString(text(900, y, 14, "600", inkC, "end", r[1]))
 		b.WriteString(`<line x1="480" x2="900" y1="` + itoa(y+16) + `" y2="` + itoa(y+16) + `" stroke="` + lineC + `"/>`)
 	}
 	b.WriteString(`</svg>`)
@@ -129,60 +129,22 @@ func healthSVG(now int64, n int) (string, int) {
 				color = upC
 				confirmed++
 			case rd.Confirmed:
-				color = "#0ca678"
+				color = "#7cc4a1"
 				confirmed++
 			case id == thisRound:
-				color = "#c5d3e8" // the round in progress
+				color = "#b9bccb" // the round in progress
 			default:
 				color = amberC
 			}
 		} else if id == thisRound {
-			color = "#c5d3e8"
+			color = "#b9bccb"
 		}
-		b.WriteString(`<rect x="` + itoa(k*(bwid+gap)) + `" y="10" width="` + itoa(bwid) + `" height="28" rx="2" fill="` + color + `"/>`)
+		b.WriteString(`<rect x="` + itoa(k*(bwid+gap)) + `" y="10" width="` + itoa(bwid) + `" height="28" fill="` + color + `"/>`)
 	}
 	b.WriteString(text(0, 58, 12, "400", muteC, "", itoa(n*int(RoundSeconds)/3600)+" hours ago"))
 	b.WriteString(text(900, 58, 12, "400", muteC, "end", "now"))
 	b.WriteString(`</svg>`)
 	return svgImage("rounds in the last hours", b.String()), confirmed
-}
-
-// sparkSVG draws one small line over a fixed scale: the y axis spans at
-// least 0.5 percentage points, so a 0.05% wiggle stays a wiggle.
-func sparkSVG(vals []int64, w, h int) string {
-	pts := sparkPoints(vals, w, h)
-	if pts == "" {
-		return ""
-	}
-	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="` + itoa(w) + `" height="` + itoa(h) + `" viewBox="0 0 ` + itoa(w) + ` ` + itoa(h) + `"><polyline fill="none" stroke="` + coinC + `" stroke-width="1.5" points="` + pts + `"/></svg>`
-	return svgImage("trend", svg)
-}
-
-// sparkPoints maps values to polyline points in a w x h box over a fixed
-// scale of at least 0.5 percentage points.
-func sparkPoints(vals []int64, w, h int) string {
-	if len(vals) < 2 {
-		return ""
-	}
-	c := make([]int64, len(vals))
-	for i, v := range vals {
-		c[i] = min64(max64(v, -1_000_000), 10_000_000)
-	}
-	lo, hi := c[0], c[0]
-	for _, v := range c {
-		lo, hi = min64(lo, v), max64(hi, v)
-	}
-	const minSpan = 5_000
-	if hi-lo < minSpan {
-		mid := lo + (hi-lo)/2
-		lo, hi = mid-minSpan/2, mid+minSpan/2
-	}
-	var b strings.Builder
-	for i, v := range c {
-		n, _ := kimchi.MulDiv(uint64(hi-v), uint64(h-4), uint64(hi-lo))
-		b.WriteString(itoa(2+i*(w-4)/(len(c)-1)) + "," + itoa(int(n)+2) + " ")
-	}
-	return b.String()
 }
 
 // fmtPts formats a ppm difference as percentage points with two decimals.
