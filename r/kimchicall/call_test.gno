@@ -9,7 +9,7 @@ import (
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v8"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v9"
 )
 
 const admin address = "g1prz2qtaxepassstanjpefj6udlwd4tzthealkc"
@@ -99,10 +99,15 @@ func TestStaleBoardAndVoid(cur realm, t *testing.T) {
 	skipRounds(50)
 	testing.SetRealm(testing.NewUserRealm(alice))
 	uassert.AbortsContains(t, cur, "has no confirmed premium", func() { Open(cross(cur), "BTC", "upbit", true) })
+	// while calls are closed the page offers no call links
+	closed := Render("")
+	uassert.False(t, strings.Contains(closed, "func=Open"), "no call links while closed")
+	uassert.True(t, strings.Contains(closed, "The links come back when the board confirms a round."))
 
 	// a fresh round lets a call open; a target round that ends without
 	// quorum voids the call
 	confirmRound(cur, 142_800_000)
+	uassert.True(t, strings.Contains(Render(""), "func=Open"), "links are back once a round is confirmed")
 	testing.SetRealm(testing.NewUserRealm(alice))
 	id := Open(cross(cur), "ETH", "bithumb", false)
 	skipRounds(Horizon + 1)

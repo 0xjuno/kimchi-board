@@ -17,7 +17,7 @@ import (
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/ufmt/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v8"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v9"
 )
 
 const (
@@ -281,8 +281,8 @@ func State(id int) string {
 }
 
 const (
-	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v8"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v8"
+	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v9"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v9"
 )
 
 func dir(up bool) string {
@@ -304,23 +304,28 @@ func Render(path string) string {
 	thisRound := now / board.RoundSeconds
 	b.WriteString(ufmt.Sprintf("Will the kimchi premium on [Kimchi Board](%s) be higher or lower about half an hour from now? A call starts from the round that just ended and is judged on round %d, once it has ended, so no late report can change either number. Points only, no coins.\n\n",
 		boardLink, thisRound+Horizon))
-	if ppm, ok := board.PremiumAt("BTC", "upbit", thisRound-1); ok {
+	ppm, isOpen := board.PremiumAt("BTC", "upbit", thisRound-1)
+	if isOpen {
 		end := time.Unix(board.RoundTime(thisRound+Horizon+1), 0).UTC().Add(9 * time.Hour).Format("15:04")
 		b.WriteString(ufmt.Sprintf("BTC on Upbit in the round that just ended (%d): **%s**. A call opened now is judged on round %d, which ends at %s KST.\n\n", thisRound-1, kimchi.FormatPPM(ppm), thisRound+Horizon, end))
 	} else {
 		b.WriteString("> [!WARNING]\n> The round that just ended has no confirmed premium, so calls are closed until the board confirms a round again.\n\n")
 	}
 	b.WriteString("## Make a call\n\nOne open call per coin. A win is +1 point, a loss -1. Each link opens the call in gnoweb's action form, to sign with your wallet.\n\n")
-	b.WriteString("| Coin | Upbit | Bithumb |\n|---|---|---|\n")
-	for _, sym := range []string{"BTC", "ETH", "XRP", "SOL"} {
-		b.WriteString("| " + sym + " |")
-		for _, venue := range []string{"upbit", "bithumb"} {
-			b.WriteString(ufmt.Sprintf(" [higher](%s$help&func=Open&asset=%s&venue=%s&up=true) / [lower](%s$help&func=Open&asset=%s&venue=%s&up=false) |",
-				callLink, sym, venue, callLink, sym, venue))
+	if isOpen {
+		b.WriteString("| Coin | Upbit | Bithumb |\n|---|---|---|\n")
+		for _, sym := range []string{"BTC", "ETH", "XRP", "SOL"} {
+			b.WriteString("| " + sym + " |")
+			for _, venue := range []string{"upbit", "bithumb"} {
+				b.WriteString(ufmt.Sprintf(" [higher](%s$help&func=Open&asset=%s&venue=%s&up=true) / [lower](%s$help&func=Open&asset=%s&venue=%s&up=false) |",
+					callLink, sym, venue, callLink, sym, venue))
+			}
+			b.WriteString("\n")
 		}
 		b.WriteString("\n")
+	} else {
+		b.WriteString("The links come back when the board confirms a round.\n\n")
 	}
-	b.WriteString("\n")
 	b.WriteString("Anyone can settle an ended call; your own ended calls also settle when you open the next one.\n\n")
 
 	var open, done []*Call

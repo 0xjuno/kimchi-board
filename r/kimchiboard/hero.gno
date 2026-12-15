@@ -44,12 +44,12 @@ func text(x, y, size int, weight, color, anchor, s string) string {
 // since the previous confirmed round, the round's state, the split into the
 // dollar and the coin, and the inputs behind it.
 func headerSVG(rd, prev *Round, live bool, state string) string {
-	const w, h = 900, 186
+	const w, h = 900, 176
 	total := rd.UpbitPPM[0]
 	dollar := rd.USDTPPM
 	own, _ := coinPremium(rd, 0, VenueUpbit)
 	var b strings.Builder
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="186" viewBox="0 0 900 186" ` + fontSV + `>`)
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="176" viewBox="0 0 900 176" ` + fontSV + `>`)
 	// left: the number
 	b.WriteString(text(0, 22, 14, "600", inkC, "", "Bitcoin kimchi premium"))
 	b.WriteString(text(172, 22, 14, "400", muteC, "", "Upbit against abroad"))
@@ -67,10 +67,11 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 	if !live {
 		dot = amberC
 	}
-	b.WriteString(`<circle cx="5" cy="127" r="5" fill="` + dot + `"/>`)
-	b.WriteString(text(16, 132, 14, "400", bodyC, "", state))
-	// the split, as two numbers: the dollar part and what is left for the coin
-	b.WriteString(text(0, 170, 14, "400", bodyC, "", "the dollar "+kimchi.FormatPPM(dollar)+", the coin "+kimchi.FormatPPM(own)))
+	// the round's state and the split sit on the baselines of the third and
+	// fourth rows on the right
+	b.WriteString(`<circle cx="5" cy="105" r="5" fill="` + dot + `"/>`)
+	b.WriteString(text(16, 110, 14, "400", bodyC, "", state))
+	b.WriteString(text(0, 154, 14, "400", bodyC, "", "Dollar part "+kimchi.FormatPPM(dollar)+", coin part "+kimchi.FormatPPM(own)))
 	// right: label and value rows
 	m := rd.Med[0]
 	rows := [][2]string{

@@ -538,3 +538,18 @@ func TestBenchHistoryIsKept(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(page, "| benched |"), "a bench event is listed")
 	uassert.True(t, strings.Contains(page, "| back |"), "a return event is listed")
 }
+
+func TestPagesListKeysByName(cur realm, t *testing.T) {
+	setup(cur, t)
+	// reports arrive out of name order; the pages list keys by name
+	testing.SkipHeights(RoundSeconds / 5)
+	now := time.Now().Unix()
+	id := submitAs(cur, rep3, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	submitAs(cur, rep2, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	page := Render("round/" + strconv.FormatInt(id, 10))
+	uassert.True(t, strings.Contains(page, "| Field | rep1 | rep2 | rep3 | **median** |"), "round page columns in name order")
+	rp := Render("reporters")
+	uassert.True(t, strings.Index(rp, "**rep1**") < strings.Index(rp, "**rep2**") && strings.Index(rp, "**rep2**") < strings.Index(rp, "**rep3**"), "reporters in name order")
+	uassert.True(t, strings.Contains(rp, "| rep2 | kraken + open.er-api |"), "sources in their own table")
+}
