@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v9"
+	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10"
 	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v9"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v10"
 	sparkLen  = 36
 	listLen   = 48
 )
@@ -92,10 +92,10 @@ func renderHome() string {
 		b.WriteString(ufmt.Sprintf("> [!WARNING]\n> Reports have stopped: the newest confirmed round is from %s, %d minutes ago. The numbers below are from then.\n\n", stamp(rd.Updated), age/60))
 	}
 	kst := time.Unix(rd.Updated, 0).UTC().Add(9 * time.Hour).Format("15:04")
-	state := ufmt.Sprintf("Round %d, %s KST, %d of %d reports used, confirmed", rd.ID, kst, rd.NUsed, rd.NReports)
+	state := ufmt.Sprintf("Round %d, %s KST\n%d of %d reports used, confirmed", rd.ID, kst, rd.NUsed, rd.NReports)
 	if now < RoundTime(rd.ID+1) {
 		ends := time.Unix(RoundTime(rd.ID+1), 0).UTC().Add(9 * time.Hour).Format("15:04")
-		state = ufmt.Sprintf("Round %d, open until %s KST, %d of %d reports used, confirmed so far", rd.ID, ends, rd.NUsed, rd.NReports)
+		state = ufmt.Sprintf("Round %d, open until %s KST\n%d of %d reports used, confirmed so far", rd.ID, ends, rd.NUsed, rd.NReports)
 	}
 	if !live {
 		state = ufmt.Sprintf("Stopped: newest confirmed round %d, %s KST", rd.ID, kst)
@@ -132,8 +132,8 @@ func renderHome() string {
 	b.WriteString(ufmt.Sprintf("| Reporters | %d active, each with its own dollar price, USD/KRW rate and route into Upbit and Bithumb ([list](%s:reporters)) |\n", activeCount(), realmLink))
 	b.WriteString(ufmt.Sprintf("| Confirmed when | %d or more reports, and with two, every value within 2%% of the midpoint and the implied premiums within 0.5 points |\n", quorum))
 	b.WriteString("| Value used | median of each field across the round's reports |\n")
-	b.WriteString(ufmt.Sprintf("| Outlier | more than 2%% from the median: starred on the [round page](%s:round/%d) |\n", realmLink, rd.ID))
-	b.WriteString(ufmt.Sprintf("| Bench | starred %d rounds in a row: left out until right %d rounds in a row |\n", BenchAfter, BenchAfter))
+	b.WriteString(ufmt.Sprintf("| Outlier | a value more than 2%% from the median is starred on the [round page](%s:round/%d) |\n", realmLink, rd.ID))
+	b.WriteString(ufmt.Sprintf("| Bench | a key starred %d rounds in a row is left out until it is clean %d rounds in a row |\n", BenchAfter, BenchAfter))
 	b.WriteString(ufmt.Sprintf("| Admin changes | adding a key or lowering the quorum waits %d minutes in a [public queue](%s:reporters) |\n\n", ChangeDelay/60, realmLink))
 
 	b.WriteString("## Use it from your realm\n\n")
@@ -201,6 +201,10 @@ func renderRound(id int64) string {
 		state = "confirmed"
 	}
 	b.WriteString(ufmt.Sprintf("# Round %d\n\nStarts %s. %d reports, %d used, %s.\n\n", rd.ID, stamp(RoundTime(rd.ID)), rd.NReports, rd.NUsed, state))
+	if now := time.Now().Unix(); now < RoundTime(rd.ID+1) {
+		ends := time.Unix(RoundTime(rd.ID+1), 0).UTC().Add(9 * time.Hour).Format("15:04")
+		b.WriteString("Open until " + ends + " KST: more reports can still arrive and change the medians.\n\n")
+	}
 	if why := waitingReason(rd); why != "" {
 		b.WriteString("Not confirmed: " + why + "\n\n")
 	}
@@ -269,10 +273,10 @@ func renderRound(id int64) string {
 		b.WriteString("| USDT | " + kimchi.FormatPPM(rd.USDTPPM) + " | n/a |\n")
 		// the same numbers worked out from the medians above, so a reader can check them by hand
 		m := rd.Med[0]
-		b.WriteString("\nFrom the medians: BTC on Upbit " + kimchi.FormatFixed(m.Upbit, kimchi.KRWScale, 0) + " / (" +
-			kimchi.FormatFixed(m.USD, kimchi.USDScale, 2) + " x " + kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2) + ") - 1 = " + kimchi.FormatPPM(rd.UpbitPPM[0]) +
-			". USDT " + kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2) + " / " + kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2) + " - 1 = " + kimchi.FormatPPM(rd.USDTPPM) +
-			". Results round toward zero.\n")
+		b.WriteString("\nFrom the medians as stored: BTC on Upbit " + exact(m.Upbit, kimchi.KRWScale) + " / (" +
+			exact(m.USD, kimchi.USDScale) + " x " + exact(rd.FX, kimchi.FXScale) + ") - 1 = " + groupPPM(rd.UpbitPPM[0]) + " ppm" +
+			". USDT " + exact(rd.USDT, kimchi.KRWScale) + " / " + exact(rd.FX, kimchi.FXScale) + " - 1 = " + groupPPM(rd.USDTPPM) + " ppm" +
+			". The board keeps whole ppm, rounded toward zero, and shows them as percent to two decimals, rounded to the nearest.\n")
 	}
 	b.WriteString("\n[Back to the board](" + realmLink + ")\n")
 	return b.String()
@@ -309,7 +313,7 @@ func cell(v, median, scale int64, dec int) string {
 func renderReporters() string {
 	var b strings.Builder
 	b.WriteString("# Reporters\n\n")
-	b.WriteString(ufmt.Sprintf("A round is confirmed at %d reports. Each key fetches Upbit and Bithumb won prices and its own abroad price and USD/KRW source, then signs one report per round.\n\n", quorum))
+	b.WriteString(ufmt.Sprintf("A round needs %d reports to be confirmed; with only two, they must agree (every value within 2%%, the premiums within 0.5 points). Each key fetches Upbit and Bithumb won prices and its own abroad price and USD/KRW source, then signs one report per round.\n\n", quorum))
 	// count, over the rounds still kept, how many of each key's reports had
 	// at least one value more than FlagPPM from its round's median
 	kept, starred := map[string]int{}, map[string]int{}
@@ -331,7 +335,6 @@ func renderReporters() string {
 	}
 	b.WriteString(ufmt.Sprintf("Starred = reports with a value more than %s from the round median, counted over the finished rounds that still keep their raw reports (up to the newest %d) and used three or more reports, the same rounds the bench is judged on.\n\n", strings.TrimPrefix(kimchi.FormatPPM(FlagPPM), "+"), RawRounds))
 	b.WriteString("| Key | Reports | Last round | Starred | State |\n|---|--:|---|--:|---|\n")
-	now := time.Now().Unix()
 	for _, r := range reportersByName() {
 		k := r.Addr.String()
 		state := "active"
@@ -344,7 +347,7 @@ func renderReporters() string {
 		addr := r.Addr.String()
 		last := "none"
 		if r.LastRound > 0 {
-			last = ufmt.Sprintf("%d, %d min ago", r.LastRound, (now-RoundTime(r.LastRound))/60)
+			last = ufmt.Sprintf("%d, from %s KST", r.LastRound, time.Unix(RoundTime(r.LastRound), 0).UTC().Add(9*time.Hour).Format("15:04"))
 		}
 		b.WriteString(ufmt.Sprintf("| **%s** [%s..%s](/u/%s) | %d | %s | %d of %d | %s |\n", r.Name, addr[:8], addr[len(addr)-4:], addr, r.Reports, last, starred[k], kept[k], state))
 	}
@@ -433,4 +436,27 @@ func reportsByName(in []Report) []Report {
 		}
 	}
 	return out
+}
+
+// exact prints a stored value with every decimal its scale holds, trailing zeros dropped,
+// so the hand check on the round page uses the same numbers the board used.
+func exact(v, scale int64) string {
+	d := 0
+	for p := scale; p > 1; p /= 10 {
+		d++
+	}
+	s := kimchi.FormatFixed(v, scale, d)
+	if strings.Contains(s, ".") {
+		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	}
+	return s
+}
+
+// groupPPM prints ppm with a sign and thousands separators.
+func groupPPM(ppm int64) string {
+	s := kimchi.FormatFixed(ppm, 1, 0)
+	if ppm > 0 {
+		s = "+" + s
+	}
+	return s
 }

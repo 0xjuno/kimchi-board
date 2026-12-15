@@ -60,8 +60,10 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 		if d < 0 {
 			color = downC
 		}
-		b.WriteString(text(240, 82, 17, "600", color, "", fmtPts(d)+" pts"))
-		b.WriteString(text(330, 82, 14, "400", muteC, "", "since round "+itoa64(prev.ID)))
+		// after the big number, however many characters it has (about 33px each at 56px)
+		x := len(kimchi.FormatPPM(total))*33 + 36
+		b.WriteString(text(x, 82, 17, "600", color, "", fmtPts(d)+" pts"))
+		b.WriteString(text(x+90, 82, 14, "400", muteC, "", "since last round"))
 	}
 	dot := upC
 	if !live {
@@ -69,8 +71,13 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 	}
 	// the round's state and the split sit on the baselines of the third and
 	// fourth rows on the right
+	// state is one or two lines, split at "\n"
 	b.WriteString(`<circle cx="5" cy="105" r="5" fill="` + dot + `"/>`)
-	b.WriteString(text(16, 110, 14, "400", bodyC, "", state))
+	lines := strings.SplitN(state, "\n", 2)
+	b.WriteString(text(16, 110, 14, "400", bodyC, "", lines[0]))
+	if len(lines) == 2 {
+		b.WriteString(text(16, 130, 14, "400", bodyC, "", lines[1]))
+	}
 	b.WriteString(text(0, 154, 14, "400", bodyC, "", "Dollar part "+kimchi.FormatPPM(dollar)+", coin part "+kimchi.FormatPPM(own)))
 	// right: label and value rows
 	m := rd.Med[0]

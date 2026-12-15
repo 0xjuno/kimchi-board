@@ -17,7 +17,7 @@ import (
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/ufmt/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v9"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10"
 )
 
 const (
@@ -281,8 +281,8 @@ func State(id int) string {
 }
 
 const (
-	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v9"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v9"
+	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v10"
 )
 
 func dir(up bool) string {
@@ -347,14 +347,14 @@ func Render(path string) string {
 		b.WriteString("None.\n\n")
 	} else {
 		now := time.Now().Unix()
-		b.WriteString("| Id | Player | Call | From (round) | Judged on round | |\n|--:|---|---|---|--:|---|\n")
+		b.WriteString("| Id | Player | Call | From (round) | Judged on round | Next |\n|--:|---|---|---|--:|---|\n")
 		for _, c := range open {
 			action := "waiting"
 			if now >= board.RoundTime(c.TargetRound+1) {
 				action = ufmt.Sprintf("[settle](%s$help&func=Settle&id=%d)", callLink, c.ID)
 			}
 			b.WriteString(ufmt.Sprintf("| %d | %s | %s %s on %s | %s (%d) | %d | %s |\n",
-				c.ID, short(c.Player), c.Asset, dir(c.Up), c.Venue, kimchi.FormatPPM(c.BasePPM), c.BaseRound, c.TargetRound, action))
+				c.ID, short(c.Player), c.Asset, dir(c.Up), venueName(c.Venue), kimchi.FormatPPM(c.BasePPM), c.BaseRound, c.TargetRound, action))
 		}
 		b.WriteString("\n")
 	}
@@ -384,7 +384,7 @@ func Render(path string) string {
 				to = "none"
 			}
 			b.WriteString(ufmt.Sprintf("| %d | %s | %s %s on %s | %s | %s | %s |\n",
-				c.ID, short(c.Player), c.Asset, dir(c.Up), c.Venue,
+				c.ID, short(c.Player), c.Asset, dir(c.Up), venueName(c.Venue),
 				kimchi.FormatPPM(c.BasePPM), to, c.State))
 		}
 	}
@@ -422,8 +422,19 @@ func renderPlayer(addr string) string {
 			res = c.State + " at " + kimchi.FormatPPM(c.ResultPPM)
 		}
 		b.WriteString(ufmt.Sprintf("| %d | %s %s on %s | %s (%d) | %d | %s |\n",
-			c.ID, c.Asset, dir(c.Up), c.Venue, kimchi.FormatPPM(c.BasePPM), c.BaseRound, c.TargetRound, res))
+			c.ID, c.Asset, dir(c.Up), venueName(c.Venue), kimchi.FormatPPM(c.BasePPM), c.BaseRound, c.TargetRound, res))
 	}
 	b.WriteString("\n[Back to Kimchi Call](" + callLink + ")\n")
 	return b.String()
+}
+
+// venueName is how the pages write an exchange.
+func venueName(v string) string {
+	switch v {
+	case "upbit":
+		return "Upbit"
+	case "bithumb":
+		return "Bithumb"
+	}
+	return v
 }

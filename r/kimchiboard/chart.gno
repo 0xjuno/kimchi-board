@@ -59,7 +59,7 @@ func chartSVG(series []*Round) string {
 	}
 
 	var b strings.Builder
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + itoa(chartW) + `" height="` + itoa(chartH) + `" font-family="sans-serif" font-size="11">`)
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="` + itoa(chartW) + `" height="` + itoa(chartH) + `" ` + fontSV + ` font-size="12">`)
 	b.WriteString(`<rect width="100%" height="100%" fill="#ffffff"/>`)
 	// gridlines, labels on the left
 	for g := lo; g <= hi; g += step {
@@ -68,7 +68,7 @@ func chartSVG(series []*Round) string {
 			stroke = "#adb5bd"
 		}
 		b.WriteString(`<line x1="` + itoa(padLeft) + `" x2="` + itoa(chartW-padRight) + `" y1="` + itoa(y(g)) + `" y2="` + itoa(y(g)) + `" stroke="` + stroke + `"/>`)
-		b.WriteString(`<text x="` + itoa(padLeft-6) + `" y="` + itoa(y(g)+4) + `" text-anchor="end" fill="#495057">` + kimchi.FormatPPM(g) + `</text>`)
+		b.WriteString(`<text x="` + itoa(padLeft-6) + `" y="` + itoa(y(g)+4) + `" text-anchor="end" fill="` + muteC + `">` + kimchi.FormatPPM(g) + `</text>`)
 	}
 	// lines
 	for i := range assets {
@@ -87,16 +87,16 @@ func chartSVG(series []*Round) string {
 	lx := padLeft
 	for i, sym := range assets {
 		b.WriteString(`<rect x="` + itoa(lx) + `" y="10" width="14" height="4" fill="` + lineColors[i] + `"/>`)
-		b.WriteString(`<text x="` + itoa(lx+18) + `" y="16" fill="#212529">` + sym + `</text>`)
+		b.WriteString(`<text x="` + itoa(lx+18) + `" y="16" fill="` + bodyC + `">` + sym + `</text>`)
 		lx += 60
 	}
 	b.WriteString(`<line x1="` + itoa(lx) + `" x2="` + itoa(lx+14) + `" y1="12" y2="12" stroke="#495057" stroke-width="2" stroke-dasharray="5 4"/>`)
-	b.WriteString(`<text x="` + itoa(lx+18) + `" y="16" fill="#212529">USDT (the dollar itself)</text>`)
+	b.WriteString(`<text x="` + itoa(lx+18) + `" y="16" fill="` + bodyC + `">USDT (the dollar itself)</text>`)
 	// time axis: first and last round, KST
 	first := time.Unix(series[0].Updated, 0).UTC().Add(9 * time.Hour).Format("01-02 15:04")
 	last := time.Unix(series[len(series)-1].Updated, 0).UTC().Add(9 * time.Hour).Format("01-02 15:04")
-	b.WriteString(`<text x="` + itoa(padLeft) + `" y="` + itoa(chartH-10) + `" fill="#495057">` + first + ` KST</text>`)
-	b.WriteString(`<text x="` + itoa(chartW-padRight) + `" y="` + itoa(chartH-10) + `" text-anchor="end" fill="#495057">` + last + ` KST</text>`)
+	b.WriteString(`<text x="` + itoa(padLeft) + `" y="` + itoa(chartH-10) + `" fill="` + muteC + `">` + first + ` KST</text>`)
+	b.WriteString(`<text x="` + itoa(chartW-padRight) + `" y="` + itoa(chartH-10) + `" text-anchor="end" fill="` + muteC + `">` + last + ` KST</text>`)
 	b.WriteString(`</svg>`)
 	return "![Upbit premium by round](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(b.String())) + ")"
 }

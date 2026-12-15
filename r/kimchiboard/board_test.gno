@@ -463,7 +463,7 @@ func TestOrderDoesNotMatter(cur realm, t *testing.T) {
 	// the wild 160,000,000 never becomes the median
 	uassert.Equal(t, int64(14_290_000_000), u1)
 	// the round page shows the premium worked out from the medians
-	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(first, 10)), "From the medians: BTC on Upbit 142,900,000 / (100,025.00 x 1,401.00) - 1 = "))
+	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(first, 10)), "From the medians as stored: BTC on Upbit 142,900,000 / (100,025 x 1,401) - 1 = +19,730 ppm"))
 }
 
 func TestBenchedKeyComesBackWithThreeKeys(cur realm, t *testing.T) {
