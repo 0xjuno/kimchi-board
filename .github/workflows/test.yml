@@ -1,0 +1,35 @@
+# Runs every gno test on each push, with gno v1.9.0 and the standard library
+# of the line mainnet runs (branch chain/mainnet of gnolang/gno).
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gno-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: gno v1.9.0
+        run: |
+          mkdir -p bin
+          curl -sSfL -o bin/gno https://github.com/gnolang/gno/releases/download/v1.9.0/gno_linux_amd64
+          chmod +x bin/gno
+          git clone -q --depth 1 --branch chain/mainnet https://github.com/gnolang/gno.git "$RUNNER_TEMP/gnoroot"
+      - name: lint
+        env:
+          GNOROOT: ${{ runner.temp }}/gnoroot
+        run: bin/gno lint ./p/kimchi ./r/kimchiboard ./r/kimchicall
+      - name: test
+        env:
+          GNOROOT: ${{ runner.temp }}/gnoroot
+        run: bin/gno test -v ./... 2>&1 | tee test.log; test ${PIPESTATUS[0]} -eq 0
+      - name: count
+        if: always()
+        run: echo "passed $(grep -c '^--- PASS' test.log), failed $(grep -c '^--- FAIL' test.log)"
