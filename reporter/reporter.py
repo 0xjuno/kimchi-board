@@ -78,12 +78,19 @@ def gnokey_call(key, net, payload, gas_wanted, gas_fee, mode):
 
 
 def send(key, net, payload, gas_cap, gas_fee):
-    """Simulate first and send with the measured gas plus 15%, so a report never runs out of gas as the
-    board's history grows, and the fee (gas wanted x price) is only what it needs. gas_cap bounds it."""
+    """Simulate first and send with the measured gas plus 40%, so a report never runs out of gas as the
+    board's history grows, and the fee (gas wanted x price) is only what it needs. gas_cap bounds it.
+    The simulation sees the round as it is now; when another key's report lands first, the same report
+    costs more (12-15 on testnet: simulated 13.5M, used 15.9M). If it still runs out, it is sent once
+    more with twice the gas it used."""
     sim = gnokey_call(key, net, payload, gas_cap, gas_cap * 11 // 10_000, "-simulate")
     m = re.search(r"^GAS USED:[ \t]*(\d+)", sim, re.M)
-    wanted = min(gas_cap, int(int(m.group(1)) * 1.15) + 200_000) if m else gas_cap
+    wanted = min(gas_cap, int(int(m.group(1)) * 1.4) + 1_000_000) if m else gas_cap
     out = gnokey_call(key, net, payload, wanted, wanted * 11 // 10_000, "-broadcast")
+    m = re.search(r"gas used \((\d+)\) exceeds tx's gas wanted", out)
+    if "OK!" not in out and m and wanted < gas_cap:
+        wanted = min(gas_cap, int(m.group(1)) * 2)
+        out = gnokey_call(key, net, payload, wanted, wanted * 11 // 10_000, "-broadcast")
     res = {"ok": "OK!" in out}
     for name, pat in [("round", r"^\((\d+) int64\)"), ("gas_used", r"^GAS USED:[ \t]*(\d+)"),
                       ("height", r"^HEIGHT:[ \t]*(\d+)"), ("tx", r"^TX HASH:[ \t]*(\S+)")]:
@@ -106,7 +113,7 @@ def main():
     ap.add_argument("--won", choices=sorted(sources.WON_ROUTES), default="ticker")
     ap.add_argument("--drill-btc-usd-pct", type=int, default=0)
     ap.add_argument("--net", choices=sorted(NETS), default="local")
-    ap.add_argument("--gas-wanted", type=int, default=90_000_000, help="upper bound; each report is simulated and sent with what it needs plus 15%")
+    ap.add_argument("--gas-wanted", type=int, default=90_000_000, help="upper bound; each report is simulated and sent with what it needs plus 40%")
     ap.add_argument("--gas-fee", type=int, default=0, help="ugnot; default 1.1 ugnot per 1000 gas wanted (gas price 1ugnot per 1000 gas)")
     ap.add_argument("--dry", action="store_true", help="print the payload, send nothing")
     a = ap.parse_args()

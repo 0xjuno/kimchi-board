@@ -22,7 +22,7 @@ What can go wrong with a price that several keys write, what the realm does abou
 | A consumer acts on a number that can still change | Read functions return confirmed rounds only; `FinalPremium` returns the newest one that has ended; Kimchi Call is judged only on ended rounds | `TestCallLifecycle`, `TestStaleBoardAndVoid` |
 | Storage grows until the deposit or gas is too much | At most 144 rounds are kept and only the newest 12 keep their raw reports | `TestFullHistoryRenders`, `TestRawWindowKeepsSummaries` |
 | A page too expensive to render | Each page on a full history stays far under the query gas limit | `TestGasProbeHome`, `...Asset`, `...Reporters`, `...Round` |
-| A key's report runs out of gas as history grows | This happened on testnet on 12-15: a fixed 30M limit ran out at round 2995540 and reports failed for about three hours. Each reporter now simulates its report and sends it with the measured gas plus 15% (`reporter/reporter.py`) | `TestGasProbeSubmit`, the Actions job logs |
+| A key's report runs out of gas as history grows | This happened on testnet on 12-15: a fixed 30M limit ran out at round 2995540 and reports failed for about three hours. Each reporter now simulates its report, sends it with the measured gas plus 40%, and resends once with twice the gas it used if another report landed first and it still ran out (`reporter/reporter.py`) | `TestGasProbeSubmit`, the Actions job logs |
 
 ## What this does not protect against
 
