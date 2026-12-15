@@ -2,91 +2,160 @@ package kimchiboard
 
 import (
 	"encoding/base64"
+	"strconv"
 	"strings"
 
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 )
 
-// heroSVG draws the top card of the board: BTC's premium on Upbit in large
-// type, and a bar that splits it into the dollar premium and the coin's own
-// part. live is false when reports have stopped.
-func heroSVG(rd *Round, live bool, when string) string {
-	const w, h = 900, 300
+// Drawing helpers for the overview. They follow how market data pages lay
+// numbers out: a price header with the change next to it and a label and
+// value list beside it (as on a coin page), a row of small bars per round
+// (as on a status page), and a dense table per coin. Flat, left aligned,
+// no decoration; every number comes from a confirmed round.
+
+const (
+	inkC   = "#16181d"
+	bodyC  = "#3b4048"
+	muteC  = "#6b7280"
+	lineC  = "#e5e7eb"
+	upC    = "#2f9e44"
+	downC  = "#e03131"
+	coinC  = "#d9480f"
+	dollC  = "#8a94a6"
+	amberC = "#f08c00"
+	fontSV = `font-family="Inter,Helvetica,Arial,sans-serif"`
+)
+
+func svgImage(alt, svg string) string {
+	return "![" + alt + "](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)) + ")"
+}
+
+func text(x, y, size int, weight, color, anchor, s string) string {
+	a := ""
+	if anchor != "" {
+		a = ` text-anchor="` + anchor + `"`
+	}
+	return `<text x="` + itoa(x) + `" y="` + itoa(y) + `" font-size="` + itoa(size) + `" font-weight="` + weight + `" fill="` + color + `"` + a + `>` + esc(s) + `</text>`
+}
+
+// headerSVG is the top of the overview: BTC's premium on Upbit, its change
+// since the previous confirmed round, the round's state, the split into the
+// dollar and the coin, and the inputs behind it.
+func headerSVG(rd, prev *Round, live bool, state string) string {
+	const w, h = 900, 236
 	total := rd.UpbitPPM[0]
 	dollar := rd.USDTPPM
 	own, _ := coinPremium(rd, 0, VenueUpbit)
 	var b strings.Builder
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" font-family="Inter,Helvetica,Arial,sans-serif">`)
-	b.WriteString(`<rect width="900" height="300" rx="12" fill="#fff1e8"/>`)
-	status, color := "LIVE", "#2f9e44"
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="236" viewBox="0 0 900 236" ` + fontSV + `>`)
+	// left: the number
+	b.WriteString(text(0, 22, 15, "600", inkC, "", "Bitcoin kimchi premium"))
+	b.WriteString(text(184, 22, 15, "400", muteC, "", "Upbit against abroad"))
+	b.WriteString(text(-3, 86, 58, "700", inkC, "", kimchi.FormatPPM(total)))
+	if prev != nil {
+		d := total - prev.UpbitPPM[0]
+		color := upC
+		if d < 0 {
+			color = downC
+		}
+		b.WriteString(text(250, 84, 18, "600", color, "", fmtPts(d)+" pts"))
+		b.WriteString(text(250, 104, 13, "400", muteC, "", "since round "+itoa64(prev.ID)))
+	}
+	dot := upC
 	if !live {
-		status, color = "STOPPED", "#e67700"
+		dot = amberC
 	}
-	b.WriteString(`<circle cx="34" cy="36" r="6" fill="` + color + `"/>`)
-	b.WriteString(`<text x="48" y="41" font-size="14" font-weight="600" fill="` + color + `">` + status + `  ` + esc(when) + `</text>`)
-	b.WriteString(`<text x="28" y="86" font-size="22" font-weight="500" fill="#16181d">Bitcoin costs</text>`)
-	b.WriteString(`<text x="24" y="170" font-size="84" font-weight="700" fill="#d9480f">` + kimchi.FormatPPM(total) + `</text>`)
-	b.WriteString(`<text x="360" y="168" font-size="22" font-weight="500" fill="#16181d">more on Upbit than abroad</text>`)
-	// the bar: the dollar part and the coin part, each as its share of the
-	// sum of their sizes (so negatives still fit), clamped to 1,000% so the
-	// arithmetic cannot overflow on an absurd round
-	const bx, bw = 28, 844
+	b.WriteString(`<circle cx="5" cy="127" r="5" fill="` + dot + `"/>`)
+	b.WriteString(text(16, 132, 14, "500", bodyC, "", state))
+	// the split bar, thin, like a range bar
 	ad, ao := min64(abs64(dollar), 10_000_000), min64(abs64(own), 10_000_000)
+	const bw = 400
+	b.WriteString(`<rect x="0" y="160" width="400" height="8" rx="2" fill="` + lineC + `"/>`)
 	if (dollar >= 0) == (own >= 0) {
-		// both parts point the same way: side by side
-		span := ad + ao
-		if span <= 0 {
-			span = 1
-		}
+		span := max64(ad+ao, 1)
 		dw := int(int64(bw) * ad / span)
-		if dw < 4 && ad > 0 {
-			dw = 4
-		}
-		ow := bw - dw
-		b.WriteString(`<rect x="28" y="206" width="` + itoa(dw) + `" height="26" rx="4" fill="#8a94a6"/>`)
-		if ow > 0 {
-			b.WriteString(`<rect x="` + itoa(bx+dw) + `" y="206" width="` + itoa(ow) + `" height="26" rx="4" fill="#d9480f"/>`)
-		}
+		b.WriteString(`<rect x="0" y="160" width="` + itoa(dw) + `" height="8" rx="2" fill="` + dollC + `"/>`)
+		b.WriteString(`<rect x="` + itoa(dw) + `" y="160" width="` + itoa(bw-dw) + `" height="8" rx="2" fill="` + coinC + `"/>`)
 	} else {
-		// one part takes away from the other: the larger fills the bar and
-		// the smaller is a dashed piece cut out of its end
-		big, small, bigColor := ad, ao, "#8a94a6"
+		big, small, bigColor := ad, ao, dollC
 		if ao > ad {
-			big, small, bigColor = ao, ad, "#d9480f"
+			big, small, bigColor = ao, ad, coinC
 		}
-		if big <= 0 {
-			big = 1
-		}
-		cw := int(int64(bw) * small / big)
-		if cw < 4 && small > 0 {
-			cw = 4
-		}
-		b.WriteString(`<rect x="28" y="206" width="` + itoa(bw) + `" height="26" rx="4" fill="` + bigColor + `"/>`)
-		b.WriteString(`<rect x="` + itoa(bx+bw-cw) + `" y="206" width="` + itoa(cw) + `" height="26" rx="4" fill="#ffffff" fill-opacity="0.7" stroke="#d9480f" stroke-width="2" stroke-dasharray="4 3"/>`)
+		cw := int(int64(bw) * small / max64(big, 1))
+		b.WriteString(`<rect x="0" y="160" width="400" height="8" rx="2" fill="` + bigColor + `"/>`)
+		b.WriteString(`<rect x="` + itoa(bw-cw) + `" y="160" width="` + itoa(cw) + `" height="8" fill="#ffffff" stroke="` + coinC + `" stroke-width="1.5" stroke-dasharray="3 2"/>`)
 	}
-	b.WriteString(`<text x="28" y="258" font-size="14" font-weight="500" fill="#3b4048">the dollar itself ` + kimchi.FormatPPM(dollar) + `  (USDT on Upbit ` +
-		kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 0) + ` won, rate ` + kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2) + `)</text>`)
-	coinNote := "the coin " + kimchi.FormatPPM(own)
-	if own < 0 && dollar > 0 {
-		coinNote += ", cheaper than the dollar alone"
+	b.WriteString(text(0, 190, 13, "500", bodyC, "", "the dollar "+kimchi.FormatPPM(dollar)))
+	b.WriteString(text(400, 190, 13, "600", coinC, "end", "the coin "+kimchi.FormatPPM(own)))
+	b.WriteString(text(0, 212, 12, "400", muteC, "", "USDT on Upbit against the USD/KRW rate, and what is left"))
+	// right: label and value rows
+	m := rd.Med[0]
+	rows := [][2]string{
+		{"BTC on Upbit", kimchi.FormatFixed(m.Upbit, kimchi.KRWScale, 0) + " won"},
+		{"BTC abroad (median of 3)", "$" + kimchi.FormatFixed(m.USD, kimchi.USDScale, 2)},
+		{"USD/KRW rate (median of 3)", kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2)},
+		{"USDT on Upbit", kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2) + " won"},
+		{"BTC premium on Bithumb", kimchi.FormatPPM(rd.BithumbPPM[0])},
 	}
-	b.WriteString(`<text x="872" y="258" font-size="14" font-weight="600" fill="#d9480f" text-anchor="end">` + coinNote + `</text>`)
+	for i, r := range rows {
+		y := 22 + i*44
+		b.WriteString(text(480, y, 14, "400", muteC, "", r[0]))
+		b.WriteString(text(900, y, 15, "600", inkC, "end", r[1]))
+		b.WriteString(`<line x1="480" x2="900" y1="` + itoa(y+16) + `" y2="` + itoa(y+16) + `" stroke="` + lineC + `"/>`)
+	}
 	b.WriteString(`</svg>`)
-	return "![Bitcoin's kimchi premium on Upbit, split into the dollar and the coin](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(b.String())) + ")"
+	return svgImage("Bitcoin's kimchi premium on Upbit, split into the dollar and the coin", b.String())
 }
 
-// cardSVG is the top of a coin card: its Upbit premium in large type and,
-// once there are two rounds, its trend over a fixed scale.
-func cardSVG(ppm int64, hist []int64) string {
+// healthSVG draws one bar per round for the last n rounds up to now: green
+// when three or more reports were used, teal when two agreeing reports
+// confirmed it, amber when reports came but did not confirm it, grey when
+// no report came.
+func healthSVG(now int64, n int) (string, int) {
+	const w, h = 900, 64
+	cur := now / RoundSeconds
+	confirmed := 0
+	gap := 3
+	bwid := (w - gap*(n-1)) / n
 	var b strings.Builder
-	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="150" height="96" viewBox="0 0 150 96" font-family="Inter,Helvetica,Arial,sans-serif">`)
-	b.WriteString(`<text x="0" y="34" font-size="32" font-weight="700" fill="#16181d">` + kimchi.FormatPPM(ppm) + `</text>`)
-	b.WriteString(`<text x="1" y="54" font-size="14" fill="#6b7280">on Upbit</text>`)
-	if pts := sparkPoints(hist, 146, 28); pts != "" {
-		b.WriteString(`<g transform="translate(0,64)"><polyline fill="none" stroke="#d9480f" stroke-width="2" points="` + pts + `"/></g>`)
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="64" viewBox="0 0 900 64" ` + fontSV + `>`)
+	for k := 0; k < n; k++ {
+		id := cur - int64(n-1-k)
+		color := lineC
+		if rd, ok := loadSummary(id); ok {
+			switch {
+			case rd.Confirmed && rd.NUsed >= 3:
+				color = upC
+				confirmed++
+			case rd.Confirmed:
+				color = "#0ca678"
+				confirmed++
+			case id == cur:
+				color = "#c5d3e8" // the round in progress
+			default:
+				color = amberC
+			}
+		} else if id == cur {
+			color = "#c5d3e8"
+		}
+		b.WriteString(`<rect x="` + itoa(k*(bwid+gap)) + `" y="10" width="` + itoa(bwid) + `" height="28" rx="2" fill="` + color + `"/>`)
 	}
+	b.WriteString(text(0, 58, 12, "400", muteC, "", itoa(n*int(RoundSeconds)/3600)+" hours ago"))
+	b.WriteString(text(900, 58, 12, "400", muteC, "end", "now"))
 	b.WriteString(`</svg>`)
-	return "![premium and trend](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(b.String())) + ")"
+	return svgImage("rounds in the last hours", b.String()), confirmed
+}
+
+// sparkSVG draws one small line over a fixed scale: the y axis spans at
+// least 0.5 percentage points, so a 0.05% wiggle stays a wiggle.
+func sparkSVG(vals []int64, w, h int) string {
+	pts := sparkPoints(vals, w, h)
+	if pts == "" {
+		return ""
+	}
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="` + itoa(w) + `" height="` + itoa(h) + `" viewBox="0 0 ` + itoa(w) + ` ` + itoa(h) + `"><polyline fill="none" stroke="` + coinC + `" stroke-width="1.5" points="` + pts + `"/></svg>`
+	return svgImage("trend", svg)
 }
 
 // sparkPoints maps values to polyline points in a w x h box over a fixed
@@ -116,16 +185,12 @@ func sparkPoints(vals []int64, w, h int) string {
 	return b.String()
 }
 
-// sparkSVG draws one small line over a fixed scale: the y axis spans at
-// least 0.5 percentage points, so a 0.05% wiggle stays a wiggle.
-func sparkSVG(vals []int64) string {
-	pts := sparkPoints(vals, 360, 60)
-	if pts == "" {
-		return ""
-	}
-	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="60" viewBox="0 0 360 60"><polyline fill="none" stroke="#d9480f" stroke-width="2" points="` + pts + `"/></svg>`
-	return "![trend](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)) + ")"
+// fmtPts formats a ppm difference as percentage points with two decimals.
+func fmtPts(d int64) string {
+	return strings.TrimSuffix(kimchi.FormatPPM(d), "%")
 }
+
+func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
 
 func abs64(v int64) int64 {
 	if v == -9223372036854775808 {
