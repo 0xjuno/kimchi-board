@@ -32,22 +32,45 @@ func heroSVG(rd *Round, live bool, when string) string {
 	// arithmetic cannot overflow on an absurd round
 	const bx, bw = 28, 844
 	ad, ao := min64(abs64(dollar), 10_000_000), min64(abs64(own), 10_000_000)
-	span := ad + ao
-	if span <= 0 {
-		span = 1
-	}
-	dw := int(int64(bw) * ad / span)
-	if dw < 4 && ad > 0 {
-		dw = 4
-	}
-	ow := bw - dw
-	b.WriteString(`<rect x="28" y="206" width="` + itoa(dw) + `" height="26" rx="4" fill="#8a94a6"/>`)
-	if ow > 0 {
-		b.WriteString(`<rect x="` + itoa(bx+dw) + `" y="206" width="` + itoa(ow) + `" height="26" rx="4" fill="#d9480f"/>`)
+	if (dollar >= 0) == (own >= 0) {
+		// both parts point the same way: side by side
+		span := ad + ao
+		if span <= 0 {
+			span = 1
+		}
+		dw := int(int64(bw) * ad / span)
+		if dw < 4 && ad > 0 {
+			dw = 4
+		}
+		ow := bw - dw
+		b.WriteString(`<rect x="28" y="206" width="` + itoa(dw) + `" height="26" rx="4" fill="#8a94a6"/>`)
+		if ow > 0 {
+			b.WriteString(`<rect x="` + itoa(bx+dw) + `" y="206" width="` + itoa(ow) + `" height="26" rx="4" fill="#d9480f"/>`)
+		}
+	} else {
+		// one part takes away from the other: the larger fills the bar and
+		// the smaller is a dashed piece cut out of its end
+		big, small, bigColor := ad, ao, "#8a94a6"
+		if ao > ad {
+			big, small, bigColor = ao, ad, "#d9480f"
+		}
+		if big <= 0 {
+			big = 1
+		}
+		cw := int(int64(bw) * small / big)
+		if cw < 4 && small > 0 {
+			cw = 4
+		}
+		b.WriteString(`<rect x="28" y="206" width="` + itoa(bw) + `" height="26" rx="4" fill="` + bigColor + `"/>`)
+		b.WriteString(`<rect x="` + itoa(bx+bw-cw) + `" y="206" width="` + itoa(cw) + `" height="26" rx="4" fill="#ffffff" fill-opacity="0.7" stroke="#d9480f" stroke-width="2" stroke-dasharray="4 3"/>`)
 	}
 	b.WriteString(`<text x="28" y="258" font-size="14" font-weight="500" fill="#3b4048">the dollar itself ` + kimchi.FormatPPM(dollar) + `  (USDT on Upbit ` +
 		kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 0) + ` won, rate ` + kimchi.FormatFixed(rd.FX, kimchi.FXScale, 2) + `)</text>`)
-	b.WriteString(`<text x="872" y="258" font-size="14" font-weight="600" fill="#d9480f" text-anchor="end">the coin ` + kimchi.FormatPPM(own) + `</text>`)
+	coinNote := "the coin " + kimchi.FormatPPM(own)
+	if own < 0 && dollar > 0 {
+		coinNote += ", cheaper than the dollar alone"
+	}
+	b.WriteString(`<text x="872" y="258" font-size="14" font-weight="600" fill="#d9480f" text-anchor="end">` + coinNote + `</text>`)
 	b.WriteString(`</svg>`)
 	return "![Bitcoin's kimchi premium on Upbit, split into the dollar and the coin](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(b.String())) + ")"
 }
