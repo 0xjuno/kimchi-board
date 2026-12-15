@@ -21,6 +21,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   report:
@@ -116,3 +117,17 @@ jobs:
         if: always()
         run: |
           test -f "evidence/reports-$NET.jsonl" && tail -n +$(( $(cat start_lines.txt 2>/dev/null || echo 0) + 1 )) "evidence/reports-$NET.jsonl" | python3 -c "import sys,json; [print(json.dumps({k: r.get(k) for k in ('at','key','ok','round','height','tx','error')})) for r in map(json.loads, sys.stdin)]" || echo "no reports"
+
+  # GitHub's schedule is best effort and has skipped runs, so each run also
+  # starts the next one when its reporters finish; the concurrency group above
+  # keeps it waiting until this run is done. Set the repository variable
+  # KB_CHAIN to "off" to stop the chain.
+  next:
+    needs: report
+    if: always() && vars.KB_CHAIN != 'off'
+    runs-on: ubuntu-latest
+    steps:
+      - name: start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run reporters -R "${{ github.repository }}" -f rounds=35
