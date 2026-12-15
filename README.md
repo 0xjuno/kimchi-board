@@ -5,8 +5,8 @@ The kimchi premium on gno.land: how much more Bitcoin, Ether, XRP and Solana cos
 | | |
 |---|---|
 | Board (mainnet) | not deployed yet; this line gets the gnoweb link when it is |
-| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6 |
-| Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v6 |
+| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v7 |
+| Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v7 |
 | Reporters' public logs | [GitHub Actions, workflow reporters](https://github.com/0xjuno/kimchi-board/actions/workflows/reporters.yml), one job per key |
 | Demo video | https://youtu.be/QDH9bX611V4 (filmed on a local gnodev chain; a cut filmed on the live deployment follows) |
 
@@ -21,12 +21,12 @@ On chain, a realm that wants this number usually has to trust whoever writes it.
 | Path | Kind | What it does | Tests |
 |---|---|---|---|
 | `gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2` | pure package | integer math: 128-bit `MulDiv`, `Median`, `ImpliedKRW`, `PremiumPPM`, `KimchiPPM`, `DeviationPPM`, `Fresh`, `FormatFixed`, `FormatPPM`, `Sparkline` | 10 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6` | realm | reporter set and change queue, `Submit`, medians, agreement and quorum, the bench, read functions, gnoweb pages with SVG cards and chart | 18 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v6` | realm | Kimchi Call, a points-only game that reads the board: call higher or lower, judged on a round that has ended | 4 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v7` | realm | reporter set and change queue, `Submit`, medians, agreement and quorum, the bench, read functions, gnoweb pages with SVG cards and chart | 19 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v7` | realm | Kimchi Call, a points-only game that reads the board: call higher or lower, judged on a round that has ended | 4 |
 
-gnoweb pages of the board: `""` the overview (Bitcoin card split into dollar and coin, a card per coin, the chart, how to check it, how to use it), `:asset/BTC` one coin's newest 48 confirmed rounds, `:round/<id>` every raw report of a recent round next to the median, with values more than 2% off starred and benched keys marked, `:reporters` the keys, their sources and routes, how often they were starred, whether they are benched, the admin and the change queue.
+gnoweb pages of the board: `""` the overview (Bitcoin's premium with its change since the previous round and the inputs behind it, the split into the dollar and the coin, a table with USDT and every coin, how the last 48 rounds went, the chart, the rules, how to use it), `:asset/BTC` one coin's newest 48 confirmed rounds, `:round/<id>` every raw report of a recent round next to the median, values more than 2% off starred, benched keys marked, why a round is not confirmed yet, and the premium worked out from the medians so it can be checked by hand, `:reporters` the keys, their sources and routes, each key's last report, how often they were starred, whether they are benched, the admin and the change queue.
 
-The package is the same `kimchi/v2` the first version used; the realms are `v6` on both networks, with the same code, because a published path on gno.land cannot change. Testnet also keeps the earlier realms.
+The package is the same `kimchi/v2` the first version used; the realms are `v7` on both networks, with the same code, because a published path on gno.land cannot change. Testnet also keeps the earlier realms.
 
 ## How a round works
 
@@ -73,7 +73,7 @@ import (
 	"time"
 
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v7"
 )
 
 // btcPremium returns BTC's kimchi premium on Upbit in ppm (10_000 = 1%)
@@ -90,9 +90,12 @@ func btcPremium() (int64, int64) {
 
 `Premium` returns the newest confirmed round, which can still move until it ends; use it for display and `FinalPremium` when the value decides something.
 
-Kimchi Call (`r/.../kimchicall/v6`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It refuses coins sent with the call, an unknown coin or exchange, a second open call on the same coin, and more than 3 open calls. A win is +1 point and a loss -1. Anyone can `Settle(id)` once the target round has ended, and every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first. A target round that ended without quorum voids the call. Each coin and exchange has a button that opens the call in gnoweb's action form.
+Kimchi Call (`r/.../kimchicall/v7`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It refuses coins sent with the call, an unknown coin or exchange, a second open call on the same coin, and more than 3 open calls. A win is +1 point and a loss -1. Anyone can `Settle(id)` once the target round has ended, and every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first. A target round that ended without quorum voids the call. Each coin and exchange has a button that opens the call in gnoweb's action form.
 
 ## Trust model and limits
+
+Each attack or failure, the rule that stops it and the test that shows it: [SECURITY.md](SECURITY.md).
+
 
 - Each key runs as its own job on GitHub's machines from `.github/workflows/reporters.yml` in this repository, so the code that sends the reports is the code you read here, and every report each key sent is in a public log. A new run starts every six hours. The keys' sources and routes are independent; the keys are still held by one person (as repository secrets), and the admin key stays offline. Outside operators can join through the public queue.
 - The three USD/KRW sources publish daily reference rates, not live quotes, so the dollar premium moves with USDT on Upbit during the day and with the rate once a day.
@@ -104,10 +107,10 @@ Kimchi Call (`r/.../kimchicall/v6`) is the first realm that uses the board. `Ope
 Needs the gno toolchain (`gno`, `gnokey`, `gnodev`; the code is tested with v1.8.1 and v1.9.0, the line mainnet and testnet run) and Python 3 for the reporter, no API keys. `gno test` needs nothing else. To run the reporter against your own chain, create gnokey keys `kbrep1`, `kbrep2`, `kbrep3` and `kbplayer` with one password, put it in a file named by `KB_PW_FILE`, set `admin` in `r/kimchiboard/admin.gno` to your own address, and register the keys with `AddReporter` before the first report.
 
 ```sh
-gno test ./...                       # 32 tests
+gno test ./...                       # 33 tests
 gnodev local ./p/kimchi ./r/kimchiboard ./r/kimchicall
 python3 reporter/sources.py          # fetch every source and route once and print it
-KB_REALM=gno.land/r/<your address>/kimchiboard/v6 python3 reporter/loop.py --net local --once
+KB_REALM=gno.land/r/<your address>/kimchiboard/v7 python3 reporter/loop.py --net local --once
 ```
 
 `reporter/reporter.py` signs with `gnokey` and appends every attempt to `evidence/reports-<net>.jsonl`. `reporter/chain_evidence.py <net> <board path> --readme` writes the section below from the network's tx-indexer, not from that log.
@@ -125,13 +128,13 @@ Counted from the testnet tx-indexer by `reporter/chain_evidence.py` (successful 
 
 | | |
 |---|---|
-| Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v6 |
+| Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v7 |
 | Reports accepted | 0 () |
 | Blocks | none to none |
 | Kimchi Call | 0 calls opened, 0 settle transactions, 0 players |
 <!-- chain:testnet:end -->
 
-The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched (round 2995492), and `v4`; `v5` was refused at enable because it named a local variable `cur`, which the current gno line reserves. `reporter/chain_evidence.py testnet <path>` counts any of them.
+The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched (round 2995492), `v4` and `v6`; `v5` was refused at enable because it named a local variable `cur`, which the current gno line reserves. `reporter/chain_evidence.py testnet <path>` counts any of them.
 
 ## Tests
 
@@ -156,6 +159,7 @@ The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first subm
 | `TestTwoReportsMustAgree` | two reports 5% apart do not confirm; a third settles it at the honest median |
 | `TestBenchAndRestore` | a drill key 5% off for 3 rounds is benched and left out (4 reports, 3 used), and comes back after 3 clean rounds |
 | `TestPremiumsMustAgree` | two reports whose fields are each within 2% but whose premiums are 6 points apart do not confirm |
+| `TestOrderDoesNotMatter` | the same three reports in another order give the same medians and premium; the wild value never becomes the median; the round page works the premium out from the medians |
 | `TestRemoveDropsQueuedChanges` | a queued rename cannot revive a removed key, a raise drops a queued lower quorum, a removed key's report stops counting in the round in progress |
 | `TestCallLifecycle` | no call before a confirmed round, unknown coin or exchange refused, no second call on the same coin, coins refused, settle refused until the target round ends, won +1 and lost -1 |
 | `TestStaleBoardAndVoid` | no call when the round that just ended is unconfirmed, void when the target round ends without quorum |
