@@ -17,7 +17,7 @@ import (
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/ufmt/v0"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11"
 )
 
 const (
@@ -281,8 +281,8 @@ func State(id int) string {
 }
 
 const (
-	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v10"
+	boardLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v11"
 )
 
 func dir(up bool) string {
@@ -302,8 +302,8 @@ func Render(path string) string {
 	b.WriteString("# Kimchi Call\n\n")
 	now := time.Now().Unix()
 	thisRound := now / board.RoundSeconds
-	b.WriteString(ufmt.Sprintf("Will the kimchi premium on [Kimchi Board](%s) be higher or lower about half an hour from now? A call starts from the round that just ended and is judged on round %d, once it has ended, so no late report can change either number. Points only, no coins.\n\n",
-		boardLink, thisRound+Horizon))
+	b.WriteString(ufmt.Sprintf("Will the kimchi premium on [Kimchi Board](%s) be higher or lower about half an hour from now? A call starts from the round that just ended and is judged on a round about half an hour later, read only once it has ended, so no late report can change either number. Points only, no coins.\n\n",
+		boardLink))
 	ppm, isOpen := board.PremiumAt("BTC", "upbit", thisRound-1)
 	if isOpen {
 		end := time.Unix(board.RoundTime(thisRound+Horizon+1), 0).UTC().Add(9 * time.Hour).Format("15:04")

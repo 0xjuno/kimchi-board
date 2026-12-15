@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10"
+	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11"
 	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v10"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v11"
 	sparkLen  = 36
 	listLen   = 48
 )
@@ -43,15 +43,20 @@ func stamp(unix int64) string {
 	return t.Format("2006-01-02 15:04") + " UTC (" + k.Format("15:04") + " KST)"
 }
 
-func activeCount() int {
-	n := 0
+// keyCounts returns the registered keys that count toward the medians and the benched ones.
+func keyCounts() (counted, benched int) {
 	reporters.Iterate("", "", func(_ string, v any) bool {
-		if v.(*Reporter).Active {
-			n++
+		r := v.(*Reporter)
+		switch {
+		case !r.Active:
+		case r.Benched:
+			benched++
+		default:
+			counted++
 		}
 		return false
 	})
-	return n
+	return counted, benched
 }
 
 // confirmedSeries returns up to max confirmed rounds, oldest first.
@@ -103,7 +108,7 @@ func renderHome() string {
 	b.WriteString(headerSVG(rd, prev, live, state) + "\n\n")
 
 	// one row per coin, USDT first: its row is the dollar premium itself
-	b.WriteString("| Coin | Upbit (won) | Abroad ($) | Premium | Coin part | Bithumb |\n")
+	b.WriteString("| Coin | Upbit (won) | Abroad ($) | Premium | Coin part | Bithumb premium |\n")
 	b.WriteString("|---|--:|--:|--:|--:|--:|\n")
 	b.WriteString(ufmt.Sprintf("| USDT | %s | 1.00 | **%s** | n/a | n/a |\n",
 		kimchi.FormatFixed(rd.USDT, kimchi.KRWScale, 2), kimchi.FormatPPM(rd.USDTPPM)))
@@ -116,7 +121,7 @@ func renderHome() string {
 			kimchi.FormatFixed(m.USD, kimchi.USDScale, usdDecimals(m.USD)),
 			kimchi.FormatPPM(rd.UpbitPPM[i]), kimchi.FormatPPM(own), kimchi.FormatPPM(rd.BithumbPPM[i])))
 	}
-	b.WriteString("\nPremium is on Upbit: won price / (dollar price x USD/KRW rate) - 1. Coin part prices the dollar at USDT on Upbit instead of the rate. Worked out in integers from the round medians, shown here with decimals.\n\n")
+	b.WriteString("\nPremium is on Upbit: won price / (dollar price x USD/KRW rate) - 1. Coin part prices the dollar at USDT on Upbit instead of the rate. The two parts multiply, so (1 + dollar part) x (1 + coin part) - 1 = premium; they do not simply add up. Worked out in integers from the round medians, shown here with decimals.\n\n")
 
 	b.WriteString("## Rounds\n\n")
 	three, two, split, few, none := roundCounts(now, 48)
@@ -129,7 +134,12 @@ func renderHome() string {
 	b.WriteString("## How a number gets here\n\n")
 	b.WriteString("| Step | Rule |\n|---|---|\n")
 	b.WriteString(ufmt.Sprintf("| Round | %d minutes; one report per key per round |\n", RoundSeconds/60))
-	b.WriteString(ufmt.Sprintf("| Reporters | %d active, each with its own dollar price, USD/KRW rate and route into Upbit and Bithumb ([list](%s:reporters)) |\n", activeCount(), realmLink))
+	counted, benched := keyCounts()
+	keys := ufmt.Sprintf("%d keys counted", counted)
+	if benched > 0 {
+		keys += ufmt.Sprintf(" and %d benched", benched)
+	}
+	b.WriteString(ufmt.Sprintf("| Reporters | %s, each with its own dollar price, USD/KRW rate and route into Upbit and Bithumb ([list](%s:reporters)) |\n", keys, realmLink))
 	b.WriteString(ufmt.Sprintf("| Confirmed when | %d or more reports, and with two, every value within 2%% of the midpoint and the implied premiums within 0.5 points |\n", quorum))
 	b.WriteString("| Value used | median of each field across the round's reports |\n")
 	b.WriteString(ufmt.Sprintf("| Outlier | a value more than 2%% from the median is starred on the [round page](%s:round/%d) |\n", realmLink, rd.ID))
@@ -273,7 +283,7 @@ func renderRound(id int64) string {
 		b.WriteString("| USDT | " + kimchi.FormatPPM(rd.USDTPPM) + " | n/a |\n")
 		// the same numbers worked out from the medians above, so a reader can check them by hand
 		m := rd.Med[0]
-		b.WriteString("\nFrom the medians as stored: BTC on Upbit " + exact(m.Upbit, kimchi.KRWScale) + " / (" +
+		b.WriteString("\nFrom the medians as stored (the table above rounds them): BTC on Upbit " + exact(m.Upbit, kimchi.KRWScale) + " / (" +
 			exact(m.USD, kimchi.USDScale) + " x " + exact(rd.FX, kimchi.FXScale) + ") - 1 = " + groupPPM(rd.UpbitPPM[0]) + " ppm" +
 			". USDT " + exact(rd.USDT, kimchi.KRWScale) + " / " + exact(rd.FX, kimchi.FXScale) + " - 1 = " + groupPPM(rd.USDTPPM) + " ppm" +
 			". The board keeps whole ppm, rounded toward zero, and shows them as percent to two decimals, rounded to the nearest.\n")

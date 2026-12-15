@@ -7,8 +7,8 @@ The kimchi premium on gno.land: how much more Bitcoin, Ether, XRP and Solana cos
 | | |
 |---|---|
 | Board (mainnet) | not deployed yet; this line gets the gnoweb link when it is |
-| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10 |
-| Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v10 |
+| Board (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11 |
+| Kimchi Call (testnet) | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v11 |
 | Reporters' public logs | [GitHub Actions, workflow reporters](https://github.com/0xjuno/kimchi-board/actions/workflows/reporters.yml), one job per key |
 | Demo video | https://youtu.be/QDH9bX611V4 (filmed on a local gnodev chain; a cut filmed on the live deployment follows) |
 
@@ -32,12 +32,12 @@ On chain, a realm that wants this number usually has to trust whoever writes it.
 | Path | Kind | What it does | Tests |
 |---|---|---|---|
 | `gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2` | pure package | integer math: 128-bit `MulDiv`, `Median`, `ImpliedKRW`, `PremiumPPM`, `KimchiPPM`, `DeviationPPM`, `Fresh`, `FormatFixed`, `FormatPPM`, `Sparkline` | 10 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10` | realm | reporter set and change queue, `Submit`, medians, agreement and quorum, the bench, read functions, gnoweb pages with SVG cards and chart | 25 |
-| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v10` | realm | Kimchi Call, a points-only game that reads the board: call higher or lower, judged on a round that has ended | 4 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11` | realm | reporter set and change queue, `Submit`, medians, agreement and quorum, the bench, read functions, gnoweb pages with SVG cards and chart | 25 |
+| `gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v11` | realm | Kimchi Call, a points-only game that reads the board: call higher or lower, judged on a round that has ended | 4 |
 
 gnoweb pages of the board: `""` the overview (Bitcoin's premium with its change since the previous round and the inputs behind it, the split into the dollar and the coin, a table with USDT and every coin, how the last 48 rounds went, the chart, the rules, how to use it), `:asset/BTC` one coin's newest 48 confirmed rounds, `:round/<id>` every raw report of a recent round next to the median, values more than 2% off starred, benched keys marked, why a round is not confirmed yet, and the premium worked out from the medians so it can be checked by hand, `:reporters` the keys, their sources and routes, each key's last report, how often they were starred, whether they are benched, the admin and the change queue.
 
-The package is the same `kimchi/v2` the first version used; the realms are `v10` on both networks, with the same code, because a published path on gno.land cannot change. The deployed packages leave out the `_test.gno` files, which keeps the storage deposit down; the tests are in this repository and run in CI. Testnet also keeps the earlier realms.
+The package is the same `kimchi/v2` the first version used; the realms are `v11` on both networks, with the same code, because a published path on gno.land cannot change. The deployed packages leave out the `_test.gno` files, which keeps the storage deposit down; the tests are in this repository and run in CI. Testnet also keeps the earlier realms.
 
 ## How a round works
 
@@ -84,7 +84,7 @@ import (
 	"time"
 
 	"gno.land/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10"
+	board "gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11"
 )
 
 // btcPremium returns BTC's kimchi premium on Upbit in ppm (10_000 = 1%)
@@ -101,7 +101,7 @@ func btcPremium() (int64, int64) {
 
 `Premium` returns the newest confirmed round, which can still move until it ends; use it for display and `FinalPremium` when the value decides something.
 
-Kimchi Call (`r/.../kimchicall/v10`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It refuses coins sent with the call, an unknown coin or exchange, a second open call on the same coin, and more than 3 open calls. A win is +1 point and a loss -1. Anyone can `Settle(id)` once the target round has ended, and every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first. A target round that ended without quorum voids the call. Each coin and exchange has a button that opens the call in gnoweb's action form.
+Kimchi Call (`r/.../kimchicall/v11`) is the first realm that uses the board. `Open(asset, venue, up)` records a call that the premium will be higher or lower than in the round that just ended, judged on the round 3 after the current one, which starts 20 to 30 minutes later. Both rounds are read only after they have ended, so no later report can change either value; if the round that just ended has no confirmed premium, `Open` refuses. It refuses coins sent with the call, an unknown coin or exchange, a second open call on the same coin, and more than 3 open calls. A win is +1 point and a loss -1. Anyone can `Settle(id)` once the target round has ended, and every `Open` and `Settle` also settles up to 5 ended calls of anyone, oldest first. A target round that ended without quorum voids the call. Each coin and exchange has a button that opens the call in gnoweb's action form.
 
 ## Trust model and limits
 
@@ -121,7 +121,7 @@ Needs the gno toolchain (`gno`, `gnokey`, `gnodev`; the code is tested with v1.8
 gno test ./...                       # 39 tests
 gnodev local ./p/kimchi ./r/kimchiboard ./r/kimchicall
 python3 reporter/sources.py          # fetch every source and route once and print it
-KB_REALM=gno.land/r/<your address>/kimchiboard/v10 python3 reporter/loop.py --net local --once
+KB_REALM=gno.land/r/<your address>/kimchiboard/v11 python3 reporter/loop.py --net local --once
 ```
 
 `reporter/reporter.py` signs with `gnokey` and appends every attempt to `evidence/reports-<net>.jsonl`. `reporter/chain_evidence.py <net> <board path> --readme` writes the section below from the network's tx-indexer, not from that log.
@@ -139,7 +139,7 @@ Counted from the testnet tx-indexer by `reporter/chain_evidence.py` (successful 
 
 | | |
 |---|---|
-| Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v10 |
+| Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v11 |
 | Reports accepted | 20 (drill 5, reporter-1 5, reporter-2 5, reporter-3 5) |
 | Blocks | 1884140 to 1884785 |
 | Kimchi Call | 4 calls opened, 0 settle transactions, 2 players |
@@ -155,7 +155,7 @@ Newest reports:
 | 1884785 | reporter-2 | [4rDoHcO5JtvA...](https://gnoscan.io/transactions/details?txhash=4rDoHcO5JtvAxUjR2VlRGH%2BIf1g20wa5NMnHDb21hJo%3D&chainId=onyx-1) |
 <!-- chain:testnet:end -->
 
-The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched (round 2995492), `v4`, `v6`, `v7`, `v8` and `v9`; `v5` was refused at enable because it named a local variable `cur`, which the current gno line reserves. `reporter/chain_evidence.py testnet <path>` counts any of them.
+The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched (round 2995492), `v4`, `v6`, `v7`, `v8`, `v9` and `v10`; `v5` was refused at enable because it named a local variable `cur`, which the current gno line reserves. `reporter/chain_evidence.py testnet <path>` counts any of them.
 
 ## Tests
 

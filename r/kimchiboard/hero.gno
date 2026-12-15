@@ -61,9 +61,9 @@ func headerSVG(rd, prev *Round, live bool, state string) string {
 			color = downC
 		}
 		// after the big number, however many characters it has (about 33px each at 56px)
-		x := len(kimchi.FormatPPM(total))*33 + 36
-		b.WriteString(text(x, 82, 17, "600", color, "", fmtPts(d)+" pts"))
-		b.WriteString(text(x+90, 82, 14, "400", muteC, "", "since last round"))
+		x := len(kimchi.FormatPPM(total))*30 + 16
+		b.WriteString(text(x, 84, 17, "600", color, "", fmtPts(d)+" pts"))
+		b.WriteString(text(x+88, 84, 14, "400", muteC, "", "since last round"))
 	}
 	dot := upC
 	if !live {

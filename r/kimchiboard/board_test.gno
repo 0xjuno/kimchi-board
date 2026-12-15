@@ -369,6 +369,7 @@ func TestBenchAndRestore(cur realm, t *testing.T) {
 	uassert.Equal(t, 4, rd.NReports)
 	uassert.Equal(t, 3, rd.NUsed, "the benched key is left out")
 	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(id, 10)), "benched"), "the round page says so")
+	uassert.True(t, strings.Contains(Render(""), "keys counted and 1 benched"), "the board's rules table does not count it as active")
 	for k := 0; k < BenchAfter+1; k++ {
 		round(100_000)
 	}
@@ -463,7 +464,7 @@ func TestOrderDoesNotMatter(cur realm, t *testing.T) {
 	// the wild 160,000,000 never becomes the median
 	uassert.Equal(t, int64(14_290_000_000), u1)
 	// the round page shows the premium worked out from the medians
-	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(first, 10)), "From the medians as stored: BTC on Upbit 142,900,000 / (100,025 x 1,401) - 1 = +19,730 ppm"))
+	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(first, 10)), "From the medians as stored (the table above rounds them): BTC on Upbit 142,900,000 / (100,025 x 1,401) - 1 = +19,730 ppm"))
 }
 
 func TestBenchedKeyComesBackWithThreeKeys(cur realm, t *testing.T) {
