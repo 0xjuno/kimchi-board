@@ -140,19 +140,19 @@ Counted from the testnet tx-indexer by `reporter/chain_evidence.py` (successful 
 | | |
 |---|---|
 | Board | https://onyx.testnets.gno.land/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v13 |
-| Reports accepted | 32 (drill 8, reporter-1 8, reporter-2 8, reporter-3 8) |
-| Blocks | 1885925 to 1887073 |
-| Kimchi Call | 8 calls opened, 1 settle transactions, 2 players |
+| Reports accepted | 8 (drill 2, reporter-1 2, reporter-2 2, reporter-3 2) |
+| Blocks | 1896654 to 1896815 |
+| Kimchi Call | 0 calls opened, 0 settle transactions, 0 players |
 
 Newest reports:
 
 | Block | Key | Transaction |
 |--:|---|---|
-| 1886903 | reporter-2 | [TojCSoB+AU2c...](https://gnoscan.io/transactions/details?txhash=TojCSoB%2BAU2csuQFH%2BffFSiEQuFwvKQceowKWb8Ie2U%3D&chainId=onyx-1) |
-| 1887072 | reporter-1 | [LLBBnvi/YcuQ...](https://gnoscan.io/transactions/details?txhash=LLBBnvi%2FYcuQRxA%2FjUnBSCKKDFSQOyqc5eRjhwcnQcw%3D&chainId=onyx-1) |
-| 1887072 | reporter-3 | [3fhV25sJTXi4...](https://gnoscan.io/transactions/details?txhash=3fhV25sJTXi4MlpRRITk7NuqpN2Bc%2FuXO9AcUTprBxw%3D&chainId=onyx-1) |
-| 1887073 | reporter-2 | [Qy7NLxMXT8a5...](https://gnoscan.io/transactions/details?txhash=Qy7NLxMXT8a52bkA7aWGiH6PDmUlt%2FCe5C1yhOmnc3k%3D&chainId=onyx-1) |
-| 1887073 | drill | [ROMvyVfN9NND...](https://gnoscan.io/transactions/details?txhash=ROMvyVfN9NND8FC4fM3%2BqhQ%2FqcvqrcAQB%2BYrHKBumR0%3D&chainId=onyx-1) |
+| 1896655 | reporter-2 | [PrStMOHQ78iW...](https://gnoscan.io/transactions/details?txhash=PrStMOHQ78iWXrPAl%2F%2FzSceG1%2FasX%2Fumnc41SFrdxqI%3D&chainId=onyx-1) |
+| 1896814 | drill | [IblPJfDwZBMQ...](https://gnoscan.io/transactions/details?txhash=IblPJfDwZBMQsq8zvU%2Fw3SgVJN2OnY2qt%2BbI2uMJ7qI%3D&chainId=onyx-1) |
+| 1896814 | reporter-3 | [+U8H6QtcEN1q...](https://gnoscan.io/transactions/details?txhash=%2BU8H6QtcEN1q3V2dwAP9pq8CWdRir0M3mtsSxoSr3hM%3D&chainId=onyx-1) |
+| 1896814 | reporter-1 | [2RgsB4t1uwbk...](https://gnoscan.io/transactions/details?txhash=2RgsB4t1uwbkHRHVf%2Bwda4QMXpaZNaOM8uRSfzEGFfg%3D&chainId=onyx-1) |
+| 1896815 | reporter-2 | [L01/PwjP5vFP...](https://gnoscan.io/transactions/details?txhash=L01%2FPwjP5vFPfZkQLdp0zQgEw%2BUOkJX9E%2FTJ71WfcHE%3D&chainId=onyx-1) |
 <!-- chain:testnet:end -->
 
 The earlier testnet realms stay on testnet: `kimchiboard/v2` from the first submission, `kimchiboard/v3` where the drill key was first benched (round 2995492), `v4` and `v6` to `v12`; `v5` was refused at enable because it named a local variable `cur`, which the current gno line reserves. `reporter/chain_evidence.py testnet <path>` counts any of them.
