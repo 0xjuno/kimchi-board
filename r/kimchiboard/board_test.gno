@@ -562,3 +562,28 @@ func TestPagesListKeysByName(cur realm, t *testing.T) {
 	uassert.True(t, strings.Index(rp, "**rep1**") < strings.Index(rp, "**rep2**") && strings.Index(rp, "**rep2**") < strings.Index(rp, "**rep3**"), "reporters in name order")
 	uassert.True(t, strings.Contains(rp, "| rep2 | kraken + open.er-api |"), "sources in their own table")
 }
+
+func TestRoundPageRechecksItself(cur realm, t *testing.T) {
+	setup(cur, t)
+	// each test starts from the same block time while state carries over: go past the rounds used so far
+	testing.SkipHeights(2400 * RoundSeconds / 5)
+	now := time.Now().Unix()
+	id := submitAs(cur, rep1, payload(now, 1400, 142_800_000, 142_660_000, 100_000))
+	submitAs(cur, rep2, payload(now, 1401, 142_900_000, 142_700_000, 100_050))
+	submitAs(cur, rep3, payload(now, 1399, 142_700_000, 142_600_000, 99_990))
+	uassert.True(t, strings.Contains(Render("round/"+strconv.FormatInt(id, 10)), "medians and the premiums, worked out again in the VM from the reports above that count, match the stored round"))
+	// a stored median that no longer follows from the reports is caught
+	rd, _ := loadRound(id)
+	rd.FX++
+	_, ok := recheck(rd)
+	uassert.False(t, ok, "a changed median is caught")
+	rd.FX--
+}
+
+func TestOverviewCountsFromTheFirstReport(cur realm, t *testing.T) {
+	// rounds before the first report are not counted as rounds with no report
+	three, two, split, few, none, total := roundCounts(time.Now().Unix(), 48)
+	uassert.Equal(t, total, three+two+split+few+none)
+	uassert.True(t, firstRound > 0)
+	uassert.True(t, int64(total) <= time.Now().Unix()/RoundSeconds-firstRound, "never more rounds than since the first report")
+}

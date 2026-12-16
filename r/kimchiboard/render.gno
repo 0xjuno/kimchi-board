@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v12"
+	realmLink = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchiboard/v13"
 	pkgLink   = "/p/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchi/v2"
-	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v12"
+	callLink  = "/r/g1prz2qtaxepassstanjpefj6udlwd4tzthealkc/kimchicall/v13"
 	sparkLen  = 36
 	listLen   = 48
 )
@@ -296,6 +296,13 @@ func renderRound(id int64) string {
 			". USDT " + exact(rd.USDT, kimchi.KRWScale) + " / " + exact(rd.FX, kimchi.FXScale) + " - 1 = " + groupPPM(rd.USDTPPM) + " ppm" +
 			". The board keeps whole ppm, rounded toward zero, and shows them as percent to two decimals, rounded to the nearest.\n")
 	}
+	if rd.Reports != nil {
+		if fields, ok := recheck(rd); ok {
+			b.WriteString(ufmt.Sprintf("\nChecked as this page was drawn: the %d medians and the premiums, worked out again in the VM from the reports above that count, match the stored round.\n", fields))
+		} else {
+			b.WriteString("\n> [!WARNING]\n> Checked as this page was drawn: the medians worked out again from the reports above do not match the stored round.\n")
+		}
+	}
 	b.WriteString("\n[Back to the board](" + realmLink + ")\n")
 	return b.String()
 }
@@ -477,4 +484,21 @@ func groupPPM(ppm int64) string {
 		s = "+" + s
 	}
 	return s
+}
+
+// recheck works a round out again from its raw reports, the same way recompute does, on a copy, and
+// compares every median and premium with the stored round. It returns how many medians it compared.
+func recheck(rd *Round) (int, bool) {
+	c := &Round{ID: rd.ID, Reports: rd.Reports}
+	recompute(c)
+	n := 2 + 3*len(assets)
+	if c.FX != rd.FX || c.USDT != rd.USDT || c.USDTPPM != rd.USDTPPM || c.NUsed != rd.NUsed {
+		return n, false
+	}
+	for i := range assets {
+		if c.Med[i] != rd.Med[i] || c.UpbitPPM[i] != rd.UpbitPPM[i] || c.BithumbPPM[i] != rd.BithumbPPM[i] {
+			return n, false
+		}
+	}
+	return n, true
 }
