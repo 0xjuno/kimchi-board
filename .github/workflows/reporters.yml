@@ -123,6 +123,19 @@ jobs:
           printf '%s\n%s\n%s\n' "$PW" "$PW" "$PW" | bin/gnokey import -home "$GNOHOME" -armor-path armor.txt -name ${{ matrix.key }} -insecure-password-stdin
           rm -f armor.txt
           bin/gnokey list -home "$GNOHOME" | sed 's/pub: .*//'
+      # each report locks a storage deposit, so a testnet key that reports to several versions runs low;
+      # below 10 GNOT it asks the onyx agent faucet (50 GNOT per address a day) before reporting
+      - name: top up on testnet
+        if: env.NET == 'testnet'
+        run: |
+          addr=$(bin/gnokey list -home "$GNOHOME" | grep -o 'g1[a-z0-9]\{38\}' | head -1)
+          bal=$(bin/gnokey query bank/balances/$addr -remote https://rpc.onyx.testnets.gno.land:443 2>/dev/null | grep -o '[0-9]*ugnot' | head -1 | tr -d 'ugnot')
+          echo "$addr ${bal:-0} ugnot"
+          if [ "${bal:-0}" -lt 10000000 ]; then
+            curl -s -m 60 -X POST https://faucet-agent.onyx.testnets.gno.land/fund -H 'Content-Type: application/json' \
+              -d "{\"address\":\"$addr\",\"chain_id\":\"onyx-1\"}" || true
+            echo
+          fi
       - name: report every round
         # the drill key reports a wrong price on purpose, never on mainnet;
         # mainnet jobs wait until the mainnet board is named
