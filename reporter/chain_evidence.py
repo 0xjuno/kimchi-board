@@ -27,6 +27,15 @@ EXPLORER = {
 GNOWEB = {"testnet": "https://onyx.testnets.gno.land", "mainnet": "https://gno.land"}
 
 
+# the mainnet indexer times out on a query over all blocks; start where Kimchi Board was deployed
+# (KB_FROM_HEIGHT overrides)
+FROM = {"testnet": 0, "mainnet": 2323500}
+
+
+def since(net):
+    return int(os.environ.get("KB_FROM_HEIGHT", FROM[net]))
+
+
 def query(net, q):
     req = urllib.request.Request(INDEXER[net], data=json.dumps({"query": q}).encode(),
                                  headers={"Content-Type": "application/json", "User-Agent": "kimchi-board-evidence/1.0"})
@@ -38,8 +47,8 @@ def query(net, q):
 
 
 def calls(net, pkg, func):
-    q = """{ getTransactions(where: {success: {eq: true}, messages: {value: {MsgCall: {pkg_path: {eq: "%s"}, func: {eq: "%s"}}}}}) {
-      hash block_height messages { value { ... on MsgCall { caller pkg_path func } } } } }""" % (pkg, func)
+    q = """{ getTransactions(where: {success: {eq: true}, block_height: {gt: %d}, messages: {value: {MsgCall: {pkg_path: {eq: "%s"}, func: {eq: "%s"}}}}}) {
+      hash block_height messages { value { ... on MsgCall { caller pkg_path func } } } } }""" % (since(net), pkg, func)
     out = []
     for t in query(net, q)["getTransactions"] or []:
         # the server-side filter is loose, so every message is checked here
@@ -54,8 +63,8 @@ def calls(net, pkg, func):
 
 def names(net, board):
     """Reporter names from the board's reporters page source of truth: the AddReporter calls."""
-    q = """{ getTransactions(where: {success: {eq: true}, messages: {value: {MsgCall: {pkg_path: {eq: "%s"}, func: {eq: "AddReporter"}}}}}) {
-      messages { value { ... on MsgCall { pkg_path func args } } } } }""" % board
+    q = """{ getTransactions(where: {success: {eq: true}, block_height: {gt: %d}, messages: {value: {MsgCall: {pkg_path: {eq: "%s"}, func: {eq: "AddReporter"}}}}}) {
+      messages { value { ... on MsgCall { pkg_path func args } } } } }""" % (since(net), board)
     m = {}
     for t in query(net, q)["getTransactions"] or []:
         for msg in t["messages"]:
